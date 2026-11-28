@@ -136,9 +136,9 @@ export function CustomerLayout() {
 
   return (
     <div className="app-shell flex flex-col h-dvh overflow-hidden">
-      <CustomerHeader customerName={customerName} notificationCount={notificationCount} onNotificationsBellClick={markAllNotificationsRead} onMenuClick={() => setMobileMenuOpen(value => !value)} menuOpen={mobileMenuOpen} />
+      <CustomerHeader customerName={customerName} notificationCount={notificationCount} onNotificationsBellClick={markAllNotificationsRead} />
 
-      <div className="flex flex-1 min-h-0 overflow-hidden">
+      <div className="app-workspace flex flex-1 min-h-0 overflow-hidden">
         <SlidingSidebar role="customer" open={mobileMenuOpen} showRentals={showRentals} displayName={customerName} onClose={() => setMobileMenuOpen(value => !value)} />
         <main className="flex-1 min-w-0 overflow-y-auto pb-4 md:pb-0" role="main">
           {notificationCount > 0 && <div className="px-4 pt-4 sm:px-6">

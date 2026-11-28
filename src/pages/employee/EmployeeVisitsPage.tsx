@@ -13,6 +13,10 @@ type ServiceItem = { serviceId: number; serviceDate: string; product?: { product
 type DiagnosisDraft = { localId: number; productId: number; description: string; severity: 'critical' | 'warning' | 'normal' };
 type StockFilter = 'available' | 'outOfStock';
 const normalizeStatus = (status: string) => status.toLowerCase().replace(/[^a-z]/g, '');
+const localToday = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+};
 const apiError = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback;
 const displayServiceDescription = (value: string) => value
   .replace(/(?:^|[;,]\s*)Preferred time slot:\s*\d{1,2}:\d{2}/i, '')
@@ -99,7 +103,7 @@ export default function EmployeeVisitsPage() {
       return;
     }
     if (loading) return;
-    const visit = (isHistory ? historyVisits : visits).find(item => item.visitId === visitId);
+    const visit = (isHistory ? historyVisits : visits).find(item => item.visitId === visitId && (isHistory || item.serviceDate.slice(0, 10) === localToday()));
     if (visit && selected?.visitId !== visitId) void openVisit(visit);
   }, [searchParams, loading, visits, historyVisits, isHistory, selected?.visitId]);
 
@@ -273,13 +277,13 @@ export default function EmployeeVisitsPage() {
     </div>}
   </div>;
 
-  const listVisits = isHistory ? historyVisits : visits;
+  const listVisits = isHistory ? historyVisits : visits.filter(visit => visit.serviceDate.slice(0, 10) === localToday());
   const sortedVisits = [...listVisits].sort((a, b) => new Date(b.serviceDate).getTime() - new Date(a.serviceDate).getTime());
   return <div className="page-in p-4 sm:p-6 max-w-6xl mx-auto">
-    <div className="flex flex-wrap items-end justify-between gap-3 mb-5"><div><h1 className="font-bold text-2xl" style={{ color: 'var(--text)' }}>{isHistory ? 'Visit history' : 'Open visits'}</h1><p className="text-sm mt-1" style={{ color: 'var(--text-3)' }}>{isHistory ? 'Completed visits assigned to you.' : 'Unassigned visits for your branch and active visits assigned to you.'}</p></div><button className="btn btn-secondary btn-sm" onClick={() => void refreshVisits()} disabled={loading}>Refresh visits</button></div>
+    <div className="flex flex-wrap items-end justify-between gap-3 mb-5"><div><h1 className="font-bold text-2xl" style={{ color: 'var(--text)' }}>{isHistory ? 'Visit history' : 'Today’s visits'}</h1><p className="text-sm mt-1" style={{ color: 'var(--text-3)' }}>{isHistory ? 'Completed visits assigned to you.' : 'Customers scheduled to visit your branch today.'}</p></div><button className="btn btn-secondary btn-sm" onClick={() => void refreshVisits()} disabled={loading}>Refresh visits</button></div>
     {listError && <div className="card mb-4 text-sm" role="alert" style={{ color: 'var(--sos)' }}>{listError}</div>}
     {loading ? <div className="card text-sm" style={{ color: 'var(--text-3)' }}>Loading visits…</div>
-      : sortedVisits.length === 0 ? <div className="card"><EmptyState icon="" title={isHistory ? 'No completed visits yet' : 'No open visits in your queue'} desc={isHistory ? 'Completed visits assigned to you will appear here.' : 'New unassigned branch visits and active visits assigned to you will appear here.'} /></div>
+      : sortedVisits.length === 0 ? <div className="card"><EmptyState icon="" title={isHistory ? 'No completed visits yet' : 'No visits scheduled for today'} desc={isHistory ? 'Completed visits assigned to you will appear here.' : 'Today’s customer visits will appear here.'} /></div>
       : <div className="grid md:grid-cols-2 gap-3">{sortedVisits.map(visit => <button key={visit.visitId} type="button" onClick={() => openVisitFromList(visit.visitId)} className="card card-hover text-left" disabled={loadingDetail}>
         <div className="flex items-start gap-3"><span className="w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: 'var(--primary-light)', color: 'var(--primary)' }}><Icon name="car" size={21} /></span><span className="flex-1 min-w-0"><span className="flex items-center justify-between gap-2"><span className="font-bold text-sm truncate" style={{ color: 'var(--text)' }}>{visit.bookingReference}</span><VisitStatusBadge status={visit.status} /></span><span className="block text-sm mt-2" style={{ color: 'var(--text)' }}>{visit.carCompany} {visit.carModel}</span><span className="block text-xs mt-1 font-mono" style={{ color: 'var(--text-3)' }}>{visit.carLicencePlate} · {visit.serviceDate}</span><span className="block text-xs mt-1" style={{ color: 'var(--text-3)' }}>{visit.branchName} · {visit.serviceCount} services{!visit.employeeId ? ' · Unassigned' : ''}</span></span><Icon name="info" size={17} /></div>
       </button>)}</div>}

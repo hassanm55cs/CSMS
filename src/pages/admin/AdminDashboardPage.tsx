@@ -15,7 +15,7 @@ export default function AdminDashboardPage() {
   const [revenue, setRevenue] = useState<RevenueRow[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
-  const tip = { contentStyle: { background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '8px', color: 'var(--text)', fontSize: '13px' } };
+  const tip = { contentStyle: { background: 'color-mix(in srgb, var(--surface) 78%, transparent)', border: '1px solid var(--border)', borderRadius: '12px', color: 'var(--text)', fontSize: '13px', backdropFilter: 'blur(18px)' } };
 
   useEffect(() => {
     let active = true;
@@ -40,7 +40,7 @@ export default function AdminDashboardPage() {
   ] : [];
 
   return (
-    <div className="page-in p-4 sm:p-6">
+    <div className="page-in admin-dashboard-page p-4 sm:p-6">
       <div className="mb-5">
         <h1 className="font-bold text-xl" style={{ color: 'var(--text)' }}>Operations Dashboard</h1>
         <p className="text-sm" style={{ color: 'var(--text-3)' }}>Live summary from the backend · {new Date().toLocaleDateString()}</p>

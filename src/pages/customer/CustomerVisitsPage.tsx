@@ -202,7 +202,7 @@ export default function CustomerVisitsPage() {
       {loading ? <div className="card text-sm" style={{ color: 'var(--text-3)' }}>Loading visits…</div>
         : error ? <div className="card text-sm" role="alert" style={{ color: 'var(--sos)' }}>{error}</div>
         : visits.length === 0 ? <div className="card text-sm" style={{ color: 'var(--text-3)' }}>You don’t have any visits yet.</div>
-        : <div className="card" style={{ padding: 0 }}>
+        : <div className="card customer-visit-history" style={{ padding: 0 }}>
           {visits.map((visit, index) => (
             <button key={visit.visitId} type="button" onClick={() => void openVisit(visit)}
               className={`w-full text-left flex items-center gap-4 p-4 hover:bg-[var(--surface-2)] transition-colors ${index < visits.length - 1 ? 'border-b' : ''}`}
@@ -228,7 +228,7 @@ export default function CustomerVisitsPage() {
         </div>
       )}
 
-      {selected && <Modal title={detail?.bookingReference ?? selected.bookingReference} onClose={() => { setSelected(null); setDetail(null); }}>
+      {selected && <Modal className="visit-detail-modal" title={detail?.bookingReference ?? selected.bookingReference} onClose={() => { setSelected(null); setDetail(null); }}>
         {detailLoading ? <div className="py-8 text-center text-sm" style={{ color: 'var(--text-3)' }}>Loading visit details…</div>
           : detailError && !detail ? <div className="py-4 text-sm" role="alert" style={{ color: 'var(--sos)' }}>{detailError}</div>
           : detail && <div className="space-y-4">

@@ -261,7 +261,7 @@ export default function DashboardPage() {
         ) : <div className="space-y-3">{upcomingServices.map(({ car, schedule, nextDueKm, kilometresRemaining }) => (
           <button key={`${car.licencePlate}-${schedule.serviceByKmId}`} onClick={() => navigate(ROUTES.customer.bookService)}
             className="card card-hover w-full text-left flex items-center gap-4">
-            <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: 'var(--primary-light)', color: 'var(--primary)' }}>
+            <div className="dashboard-item-icon w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ color: 'var(--primary)' }}>
               <Icon name="wrench" size={19} />
             </div>
             <div className="flex-1 min-w-0">
@@ -294,7 +294,7 @@ export default function DashboardPage() {
           <div className="grid sm:grid-cols-2 gap-3">
             {cars.map(car => (
               <div key={car.licencePlate} className="card card-hover flex items-center gap-3 cursor-pointer" onClick={() => navigate(ROUTES.customer.bookService)}>
-                <div className="w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: 'var(--primary-light)', color: 'var(--primary)' }}>
+                <div className="dashboard-item-icon w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0" style={{ color: 'var(--primary)' }}>
                   <Icon name="car" size={25} />
                 </div>
                 <div className="min-w-0">
@@ -311,7 +311,7 @@ export default function DashboardPage() {
       {/* Recent Activity */}
       <div>
         <h2 className="font-semibold text-sm mb-3" style={{ color: 'var(--text-3)' }}>{t.previousVisits.toUpperCase()}</h2>
-        <div className="card" style={{ padding: 0 }}>
+        <div className="card customer-visit-history" style={{ padding: 0 }}>
           {activityLoading ? (
             <div className="p-4 space-y-3">{[1,2,3].map(i => <Skel key={i} h="36px" />)}</div>
           ) : activityError ? (

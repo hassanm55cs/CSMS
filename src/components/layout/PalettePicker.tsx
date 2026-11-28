@@ -1,36 +1,75 @@
 import { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { PALETTES, useTheme } from '../../context/ThemeContext';
+import { useMobileScrollLock } from '../../hooks/useMobileScrollLock';
+import { ROUTES } from '../../routes/paths';
+import { UtilityOverlayScrim } from './UtilityOverlayScrim';
 
 export function PalettePicker({ compact = false }: { compact?: boolean }) {
   const { palette, setPalette } = useTheme();
+  const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [closing, setClosing] = useState(false);
+  const closeTimer = useRef<number | undefined>(undefined);
+  const openRef = useRef(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const isAuthPage = pathname.startsWith(ROUTES.login);
+  const visible = open || closing;
+  useMobileScrollLock(visible && !isAuthPage);
+  const close = () => {
+    if (!openRef.current) return;
+    openRef.current = false;
+    setOpen(false);
+    setClosing(true);
+    if (closeTimer.current !== undefined) window.clearTimeout(closeTimer.current);
+    closeTimer.current = window.setTimeout(() => { setClosing(false); closeTimer.current = undefined; }, 200);
+  };
 
   const activePalette = PALETTES.find(p => p.id === palette) ?? PALETTES[0];
 
   useEffect(() => {
+    const closeForOtherOverlay = (event: Event) => {
+      if ((event as CustomEvent<{ source: string }>).detail?.source !== 'theme') close();
+    };
+    window.addEventListener('csms:exclusive-overlay-open', closeForOtherOverlay);
+    return () => window.removeEventListener('csms:exclusive-overlay-open', closeForOtherOverlay);
+  }, []);
+
+  useEffect(() => { if (openRef.current) close(); }, [pathname]);
+
+  useEffect(() => {
     if (!open) return;
-    const onPointerDown = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key === 'Escape') close();
     };
-    document.addEventListener('mousedown', onPointerDown);
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      document.removeEventListener('mousedown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [open]);
 
+  useEffect(() => {
+    if (!open || !isAuthPage) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) close();
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [open, isAuthPage]);
+
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={rootRef} className="relative">
       <button
         type="button"
-        onClick={() => setOpen(v => !v)}
+        onClick={() => {
+          if (open) { close(); return; }
+          if (closeTimer.current !== undefined) window.clearTimeout(closeTimer.current);
+          closeTimer.current = undefined;
+          setClosing(false);
+          openRef.current = true;
+          window.dispatchEvent(new CustomEvent('csms:exclusive-overlay-open', { detail: { source: 'theme' } }));
+          setOpen(true);
+        }}
         className="btn btn-ghost btn-sm"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -48,16 +87,22 @@ export function PalettePicker({ compact = false }: { compact?: boolean }) {
           />
         </span>
         {!compact && (
-          <span className="hidden sm:inline text-xs font-medium" style={{ color: 'var(--text-2)' }}>
+          <span className="inline text-[11px] sm:text-xs font-medium" style={{ color: 'var(--text-2)' }}>
             Theme
           </span>
         )}
       </button>
 
-      {open && (
-        <div className="palette-popover" role="menu" aria-label="Choose color palette">
-          <div className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-4)' }}>
-            Color Palette
+      {visible && !isAuthPage && <UtilityOverlayScrim label="theme settings" onClose={close} />}
+      {visible && (
+        <div className={`palette-popover ${closing ? 'utility-popover-exit' : 'utility-popover-enter'}`} role="menu" aria-label="Choose color palette">
+          <div className="palette-popover-heading">
+            <span className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-4)' }}>
+              Color Palette
+            </span>
+              <button type="button" role="menuitem" className="palette-close btn btn-ghost btn-sm" aria-label="Close theme settings" title="Close" onClick={close}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+            </button>
           </div>
           <div className="space-y-0.5">
             {PALETTES.map(option => {
@@ -71,7 +116,7 @@ export function PalettePicker({ compact = false }: { compact?: boolean }) {
                   className={`palette-option ${selected ? 'active' : ''}`}
                   onClick={() => {
                     setPalette(option.id);
-                    setOpen(false);
+                    close();
                   }}
                 >
                   <span className="flex items-center gap-1 flex-shrink-0" aria-hidden="true">

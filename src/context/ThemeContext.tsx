@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { Lang, PaletteId } from '../types';
 
 export interface PaletteOption {
@@ -83,6 +83,20 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   });
   const [lang, setLang] = useState<Lang>('en');
   const [palette, setPaletteState] = useState<PaletteId>(readStoredPalette);
+  const themeTransitionTimer = useRef<number | undefined>(undefined);
+
+  const toggleDark = () => {
+    const root = document.documentElement;
+    root.classList.add('theme-transitioning');
+    root.classList.toggle('theme-transitioning-to-light', dark);
+    if (themeTransitionTimer.current !== undefined) window.clearTimeout(themeTransitionTimer.current);
+    themeTransitionTimer.current = window.setTimeout(() => {
+      root.classList.remove('theme-transitioning');
+      root.classList.remove('theme-transitioning-to-light');
+      themeTransitionTimer.current = undefined;
+    }, 1080);
+    setDark(value => !value);
+  };
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
@@ -103,7 +117,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     <ThemeCtx.Provider
       value={{
         dark,
-        toggleDark: () => setDark(d => !d),
+        toggleDark,
         lang,
         toggleLang: () => setLang(l => (l === 'en' ? 'ar' : 'en')),
         palette,

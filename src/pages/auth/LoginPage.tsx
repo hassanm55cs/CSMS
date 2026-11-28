@@ -40,6 +40,7 @@ export default function LoginPage() {
 
   const [mode, setMode]       = useState<'login' | 'register'>('login');
   const [animState, setAnim]  = useState<'idle' | 'right' | 'left' | 'exit'>('idle');
+  const [formSwitching, setFormSwitching] = useState(false);
   const [hasSwitchedMode, setHasSwitchedMode] = useState(false);
   const [loading, setLoading] = useState(false);
   const [toast, setToast]     = useState<{ msg: string; type: 'success'|'error'|'info' } | null>(null);
@@ -66,7 +67,9 @@ export default function LoginPage() {
     setHasSwitchedMode(true);
     const dir = to === 'register' ? 'right' : 'left';
     setAnim(dir);
-    window.setTimeout(() => setMode(to), 400);
+    setFormSwitching(true);
+    window.setTimeout(() => setMode(to), 190);
+    window.setTimeout(() => setFormSwitching(false), 430);
     window.setTimeout(() => { setAnim('idle'); modeSwitchLock.current = false; }, 850);
   };
 
@@ -172,14 +175,14 @@ export default function LoginPage() {
       {/* ── Right panel ────────────────────────────────────── */}
       <div className="auth-form-side flex-1 flex flex-col relative">
         {/* Top-right theme & palette controls */}
-        <div className="flex items-center justify-between lg:justify-end gap-2 px-5 py-3.5 border-b lg:border-b-0" style={{ borderColor: 'var(--border)' }}>
+        <div className="flex items-center justify-between lg:justify-end gap-2 px-5 py-3.5">
           <div className="lg:hidden flex items-center gap-2">
             <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: 'var(--primary)' }}>
               <svg width="14" height="14" viewBox="0 0 220 80" fill="white"><rect x="18" y="30" width="184" height="34" rx="9" /><circle cx="58" cy="64" r="14" /><circle cx="168" cy="64" r="14" /></svg>
             </div>
             <span className="font-bold text-base text-white">{t.appName}</span>
           </div>
-          <div className="flex items-center gap-1 rounded-xl px-1.5 py-1 border" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
+          <div className="auth-theme-controls flex items-center gap-1 rounded-xl px-1.5 py-1 border" style={{ borderColor: 'var(--border)' }}>
             <PalettePicker />
             <button
               type="button"
@@ -195,7 +198,7 @@ export default function LoginPage() {
 
         {/* Form */}
         <div className="auth-form-scroll flex-1 flex items-center justify-center p-6 pb-28 lg:pb-6">
-          <div className={`auth-form-card auth-form-card--${mode} ${hasSwitchedMode ? '' : 'is-initial'} ${animState === 'right' || animState === 'left' ? 'is-switching' : ''} w-full max-w-sm`}>
+          <div className={`auth-form-card auth-form-card--${mode} ${hasSwitchedMode ? '' : 'is-initial'} ${formSwitching ? `is-switching is-switching-${animState}` : ''} w-full max-w-sm`}>
             <div className="auth-form-topline"><span className="auth-status-dot" /> SECURE ACCOUNT PORTAL</div>
             {/* Form content */}
             <div className="form-panel">
@@ -215,8 +218,8 @@ export default function LoginPage() {
                           onChange={e => { setPass(e.target.value); setErrors(p => ({ ...p, password: '' })); }}
                           className={`inp ${errors.password ? 'error' : ''}`} placeholder="••••••••"
                           autoComplete="current-password" aria-required="true" />
-                        <button type="button" onClick={() => setShowPw(v => !v)}
-                          className="absolute inset-y-0 right-3 flex items-center" style={{ color: 'var(--text-4)' }}
+                        <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => setShowPw(v => !v)}
+                          className="auth-password-toggle absolute inset-y-0 right-3 flex items-center" style={{ color: 'var(--text-4)' }}
                           aria-label={showPw ? 'Hide password' : 'Show password'}>
                           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
                             {showPw ? <><path d="M3 3l18 18"/><path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"/><path d="M9.9 5.2A10.8 10.8 0 0 1 12 5c5 0 8.5 4.5 9 7-.2 1-1 2-2 3"/><path d="M6.2 6.2C3.8 7.6 2.3 10 2 12c.5 2.5 4 7 10 7 1 0 2-.2 2.8-.5"/></> : <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></>}
@@ -270,8 +273,8 @@ export default function LoginPage() {
                         <div className="inp-wrap">
                           <input type={showRPw ? 'text' : 'password'} value={rPass} onChange={e => setRPass(e.target.value)}
                             className={`inp ${errors.rPass ? 'error' : ''}`} placeholder="••••••••" />
-                          <button type="button" onClick={() => setShowRPw(v => !v)}
-                            className="absolute inset-y-0 right-3 flex items-center" style={{ color: 'var(--text-4)' }}
+                          <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => setShowRPw(v => !v)}
+                            className="auth-password-toggle absolute inset-y-0 right-3 flex items-center" style={{ color: 'var(--text-4)' }}
                             aria-label="Toggle password visibility"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
                         </div>
                       </Field>
