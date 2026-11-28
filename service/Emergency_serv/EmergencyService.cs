@@ -310,6 +310,18 @@ public class EmergencyService:IEmergencyService
 
         if (target == StatusEmergency.completed)
         {
+            // Completing an emergency hands the customer's car over to the branch
+            // chosen for this request (fall back to the driver's branch if none was set).
+            // Visits are visible to the customer through their car ownership.
+            var destinationBranchId = request.BranchId ?? request.Driver.BranchId;
+            _context.Visits.Add(new Visit
+            {
+                CarId = request.CarLicencePlate,
+                BranchId = destinationBranchId,
+                ServiceDate = DateOnly.FromDateTime(DateTime.UtcNow),
+                Status = Status.Entered
+            });
+
             ReleaseDriverAndTruck(request);
         }
 
