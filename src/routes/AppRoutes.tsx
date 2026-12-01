@@ -34,6 +34,7 @@ const AdminStaffPage     = lazy(() => import('../pages/admin/AdminStaffPage'));
 const AdminDriversPage   = lazy(() => import('../pages/admin/AdminDriversPage'));
 const AdminProductsPage  = lazy(() => import('../pages/admin/AdminProductsPage'));
 const AdminInventoryPage = lazy(() => import('../pages/admin/AdminInventoryPage'));
+const AdminRentalsPage = lazy(() => import('../pages/admin/AdminRentalsPage'));
 const AdminSchedulesPage = lazy(() => import('../pages/admin/AdminSchedulesPage'));
 const AdminEmergenciesPage = lazy(() => import('../pages/admin/AdminEmergenciesPage'));
   const AdminRecordsPage = lazy(() => import('../pages/admin/AdminRecordsPage'));
@@ -91,6 +92,7 @@ export function AppRoutes() {
           <Route path="drivers" element={<AdminDriversPage />} />
           <Route path="products" element={<AdminProductsPage />} />
           <Route path="inventory" element={<AdminInventoryPage />} />
+          <Route path="rentals" element={<AdminRentalsPage />} />
           <Route path="service-schedules" element={<AdminSchedulesPage />} />
           <Route path="emergencies" element={<AdminEmergenciesPage />} />
             <Route path="records" element={<AdminRecordsPage />} />

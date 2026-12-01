@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import { maplibreGL } from '@maplibre/maplibre-gl-leaflet';
+import { setWorkerUrl } from 'maplibre-gl';
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+
+setWorkerUrl(workerUrl);
 
 export type LatLngPoint = {
   latitude: number;
@@ -30,6 +36,12 @@ interface RouteMapProps {
   onPickLocation?: (latitude: number, longitude: number) => void;
   /** Show turn-by-turn navigation steps below the map */
   showTurnByTurn?: boolean;
+  /** Show a handoff to the device's navigation app (used by the assigned driver). */
+  navigationEnabled?: boolean;
+  /** Let the navigation app use its live device location as the route origin. */
+  navigationFromCurrentLocation?: boolean;
+  /** Keep the map centered on the moving origin as GPS updates arrive. */
+  followOrigin?: boolean;
   height?: number;
   className?: string;
 }
@@ -62,17 +74,23 @@ export function RouteMap({
   branch,
   onPickLocation,
   showTurnByTurn = false,
+  navigationEnabled = false,
+  navigationFromCurrentLocation = false,
+  followOrigin = false,
   height = 280,
   className = '',
 }: RouteMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
+  const fittedRouteRef = useRef(false);
+  const destinationRef = useRef<string | null>(null);
   const pickHandlerRef = useRef(onPickLocation);
   pickHandlerRef.current = onPickLocation;
 
   const [routeSummary, setRouteSummary] = useState<RouteSummary | null>(null);
   const [routeLoading, setRouteLoading] = useState(false);
+  const [routeError, setRouteError] = useState(false);
 
   // Initialize Leaflet map once
   useEffect(() => {
@@ -84,10 +102,7 @@ export function RouteMap({
       zoomControl: true,
     });
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors',
-      maxZoom: 19,
-    }).addTo(map);
+    maplibreGL({ style: 'https://tiles.openfreemap.org/styles/liberty' }).addTo(map);
 
     const group = L.layerGroup().addTo(map);
     map.on('click', (event: L.LeafletMouseEvent) => {
@@ -102,7 +117,16 @@ export function RouteMap({
     mapRef.current = map;
     layerGroupRef.current = group;
 
+    const invalidateSize = () => requestAnimationFrame(() => map.invalidateSize({ pan: false }));
+    const resizeObserver = typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(invalidateSize)
+      : null;
+    resizeObserver?.observe(containerRef.current);
+    const resizeTimer = window.setTimeout(invalidateSize, 180);
+
     return () => {
+      window.clearTimeout(resizeTimer);
+      resizeObserver?.disconnect();
       map.remove();
       mapRef.current = null;
       layerGroupRef.current = null;
@@ -114,6 +138,14 @@ export function RouteMap({
     const map = mapRef.current;
     const group = layerGroupRef.current;
     if (!map || !group) return;
+
+    const destinationKey = destination
+      ? `${destination.latitude}:${destination.longitude}`
+      : null;
+    if (destinationRef.current !== destinationKey) {
+      destinationRef.current = destinationKey;
+      fittedRouteRef.current = false;
+    }
 
     group.clearLayers();
     const bounds: [number, number][] = [];
@@ -142,14 +174,15 @@ export function RouteMap({
       bounds.push([branch.latitude, branch.longitude]);
     }
 
-    if (bounds.length === 1) {
+    if (bounds.length === 1 && !origin && !fittedRouteRef.current) {
       map.setView(bounds[0], 14);
-    } else if (bounds.length > 1) {
+    } else if (bounds.length > 1 && (!origin || !destination) && !fittedRouteRef.current) {
       map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
     }
 
     if (!origin || !destination) {
       setRouteSummary(null);
+      setRouteError(false);
       return;
     }
 
@@ -158,13 +191,15 @@ export function RouteMap({
 
     const loadRoute = async () => {
       setRouteLoading(true);
+      setRouteError(false);
       try {
         const url = `https://router.project-osrm.org/route/v1/driving/${origin.longitude},${origin.latitude};${destination.longitude},${destination.latitude}?overview=full&geometries=geojson&steps=true`;
         const response = await fetch(url, { signal: controller.signal });
         if (!response.ok) throw new Error('Route unavailable');
         const data = await response.json();
         const route = data?.routes?.[0];
-        if (!route || cancelled) return;
+        if (cancelled) return;
+        if (!route) throw new Error('No road route found');
 
         const coords: [number, number][] = (route.geometry?.coordinates ?? []).map(
           ([lng, lat]: [number, number]) => [lat, lng],
@@ -172,7 +207,12 @@ export function RouteMap({
 
         if (coords.length > 1) {
           const line = L.polyline(coords, { color: '#2563eb', weight: 4, opacity: 0.85 }).addTo(group);
-          map.fitBounds(line.getBounds(), { padding: [36, 36], maxZoom: 15 });
+          if (!fittedRouteRef.current) {
+            map.fitBounds(line.getBounds(), { padding: [36, 36], maxZoom: 15 });
+            fittedRouteRef.current = true;
+          } else if (followOrigin) {
+            map.panTo([origin.latitude, origin.longitude], { animate: true, duration: 0.45 });
+          }
         }
 
         const rawSteps = route.legs?.[0]?.steps ?? [];
@@ -186,6 +226,7 @@ export function RouteMap({
         });
       } catch {
         if (!cancelled) {
+          setRouteError(true);
           // Fallback straight dashed line if OSRM is unreachable
           L.polyline(
             [
@@ -194,6 +235,12 @@ export function RouteMap({
             ],
             { color: '#2563eb', weight: 3, dashArray: '6 8', opacity: 0.7 },
           ).addTo(group);
+          if (!fittedRouteRef.current) {
+            map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
+            fittedRouteRef.current = true;
+          } else if (followOrigin && origin) {
+            map.panTo([origin.latitude, origin.longitude], { animate: true, duration: 0.45 });
+          }
           setRouteSummary(null);
         }
       } finally {
@@ -216,12 +263,11 @@ export function RouteMap({
     branch?.latitude,
     branch?.longitude,
     branch?.label,
+    followOrigin,
   ]);
 
-  const externalNavUrl = destination
-    ? origin
-      ? `https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=${origin.latitude}%2C${origin.longitude}%3B${destination.latitude}%2C${destination.longitude}`
-      : `https://www.openstreetmap.org/?mlat=${destination.latitude}&mlon=${destination.longitude}#map=15/${destination.latitude}/${destination.longitude}`
+  const externalNavUrl = navigationEnabled && destination
+    ? `https://www.google.com/maps/dir/?api=1${!navigationFromCurrentLocation && origin ? `&origin=${origin.latitude},${origin.longitude}` : ''}&destination=${destination.latitude},${destination.longitude}&travelmode=driving&dir_action=navigate`
     : null;
 
   return (
@@ -234,10 +280,12 @@ export function RouteMap({
       {(routeSummary || routeLoading || externalNavUrl) && (
         <div className="flex flex-wrap items-center justify-between gap-2 mt-2 text-xs" style={{ color: 'var(--text-3)' }}>
           <div>
-            {routeLoading
+            {routeLoading && !routeSummary
               ? 'Calculating road route…'
               : routeSummary
                 ? <>Road distance: <strong style={{ color: 'var(--text)' }}>{routeSummary.distanceKm} km</strong> · ETA: <strong style={{ color: 'var(--text)' }}>{routeSummary.durationMinutes} min</strong></>
+                : routeError
+                  ? 'Road route is unavailable; the driver can still open turn-by-turn navigation.'
                 : destination
                   ? `Target: ${destination.latitude.toFixed(5)}, ${destination.longitude.toFixed(5)}`
                   : null}
@@ -250,7 +298,7 @@ export function RouteMap({
               className="font-semibold underline"
               style={{ color: 'var(--primary)' }}
             >
-              Open in OpenStreetMap →
+              Navigate in Google Maps →
             </a>
           )}
         </div>

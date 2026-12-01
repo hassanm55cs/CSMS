@@ -7,37 +7,49 @@ import { adminApi, unwrapList } from '../../utils/adminApi';
 import { connectNotificationHub } from '../../utils/signalr';
 import { ROUTES } from '../../routes/paths';
 import { Icon } from '../ui/Icon';
+import { Toast } from '../ui/Toast';
 
 type CustomerEmergency = { status?: string };
 type NotificationMessage = { notificationId: number; visitId: number; message: string; createdAt: string; isRead: boolean; confirmationPending?: boolean; ConfirmationPending?: boolean };
 type VisitStatusChangedMessage = { visitId?: number; VisitId?: number; status?: string; Status?: string };
+type EmergencyStatusMessage = { emergencyNotificationId?: number; EmergencyNotificationId?: number; emergencyRequestId?: number; EmergencyRequestId?: number; status?: string; Status?: string; message?: string; Message?: string; createdAt?: string; CreatedAt?: string };
 
 export function CustomerLayout() {
   const navigate = useNavigate();
   const [notificationCount, setNotificationCount] = useState(0);
+  const [emergencyNotificationCount, setEmergencyNotificationCount] = useState(0);
   const [customerName, setCustomerName] = useState('');
   const [showRentals, setShowRentals] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [driverStatusToast, setDriverStatusToast] = useState<string | null>(null);
 
   const refreshNotificationCount = useCallback(async () => {
-    try {
-      const result: any = await adminApi('/notifications?unreadOnly=true&page=1&pageSize=100');
-      const total = result?.totalCount ?? result?.TotalCount;
-      const data = result?.data ?? result?.Data;
+    const [visits, emergencies] = await Promise.allSettled([
+      adminApi<any>('/notifications?unreadOnly=true&page=1&pageSize=100'),
+      adminApi<any>('/notifications/emergency?unreadOnly=true&page=1&pageSize=100'),
+    ]);
+    if (visits.status === 'fulfilled') {
+      const total = visits.value?.totalCount ?? visits.value?.TotalCount;
+      const data = visits.value?.data ?? visits.value?.Data;
       setNotificationCount(typeof total === 'number' ? total : Array.isArray(data) ? data.length : 0);
-    } catch {
-      setNotificationCount(0);
+    }
+    if (emergencies.status === 'fulfilled') {
+      const total = emergencies.value?.totalCount ?? emergencies.value?.TotalCount;
+      const data = emergencies.value?.data ?? emergencies.value?.Data;
+      setEmergencyNotificationCount(typeof total === 'number' ? total : Array.isArray(data) ? data.length : 0);
     }
   }, []);
 
   const markAllNotificationsRead = useCallback(async () => {
     setNotificationCount(0);
-    try {
-      await adminApi('/notifications/read-all', { method: 'PUT' });
-      window.dispatchEvent(new Event('csms:notifications-changed'));
-    } catch {
-      await refreshNotificationCount();
-    }
+    setEmergencyNotificationCount(0);
+    const [visits, emergencies] = await Promise.allSettled([
+      adminApi('/notifications/read-all', { method: 'PUT' }),
+      adminApi('/notifications/emergency/read-all', { method: 'PUT' }),
+    ]);
+    if (visits.status === 'fulfilled') window.dispatchEvent(new Event('csms:notifications-changed'));
+    if (emergencies.status === 'fulfilled') window.dispatchEvent(new CustomEvent('csms:emergency-notification-read', { detail: { all: true } }));
+    if (visits.status === 'rejected' || emergencies.status === 'rejected') await refreshNotificationCount();
   }, [refreshNotificationCount]);
 
   const openNotifications = useCallback(async () => {
@@ -97,12 +109,30 @@ export function CustomerLayout() {
       window.dispatchEvent(new CustomEvent('csms:emergency-updated', { detail: payload }));
       window.dispatchEvent(new Event('csms:emergency-requests-changed'));
     };
+    const onEmergencyStatusChanged = (payload: EmergencyStatusMessage) => {
+      const message = payload?.message ?? payload?.Message;
+      if (!message) return;
+      const notification = {
+        emergencyNotificationId: Number(payload.emergencyNotificationId ?? payload.EmergencyNotificationId),
+        emergencyRequestId: Number(payload.emergencyRequestId ?? payload.EmergencyRequestId),
+        status: payload.status ?? payload.Status ?? '',
+        message,
+        createdAt: payload.createdAt ?? payload.CreatedAt ?? new Date().toISOString(),
+        isRead: false,
+      };
+      if (!notification.emergencyNotificationId || !notification.emergencyRequestId) return;
+      setEmergencyNotificationCount(current => current + 1);
+      window.dispatchEvent(new CustomEvent('csms:emergency-status-notification', { detail: notification }));
+      window.setTimeout(() => { void refreshNotificationCount(); }, 400);
+      setDriverStatusToast(message);
+    };
 
     return connectNotificationHub({
       handlers: {
         VisitDiagnosisReady: onDiagnosisReady,
         VisitStatusChanged: onVisitStatusChanged,
         EmergencyRequestUpdated: onEmergencyUpdated,
+        EmergencyStatusChanged: onEmergencyStatusChanged,
       },
       onStarted: () => { void refreshNotificationCount(); },
       onReconnected: () => {
@@ -136,7 +166,7 @@ export function CustomerLayout() {
 
   return (
     <div className="app-shell flex flex-col h-dvh overflow-hidden">
-      <CustomerHeader customerName={customerName} notificationCount={notificationCount} onNotificationsBellClick={markAllNotificationsRead} />
+      <CustomerHeader customerName={customerName} notificationCount={notificationCount} emergencyNotificationCount={emergencyNotificationCount} onNotificationsBellClick={markAllNotificationsRead} />
 
       <div className="app-workspace flex flex-1 min-h-0 overflow-hidden">
         <SlidingSidebar role="customer" open={mobileMenuOpen} showRentals={showRentals} displayName={customerName} onClose={() => setMobileMenuOpen(value => !value)} />
@@ -162,6 +192,7 @@ export function CustomerLayout() {
           </Suspense>
         </main>
       </div>
+      {driverStatusToast && <Toast msg={driverStatusToast} type="info" onDone={() => setDriverStatusToast(null)} />}
     </div>
   );
 }

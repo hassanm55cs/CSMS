@@ -9,6 +9,7 @@ import { ROUTES, rentalPaths } from '../../../routes/paths';
 type RentalCar = { licencePlate: string; color: string; noOfCylinders: number; fuelType: string; engineType: string; manufactureDate: string; carCompany: string; model: string; pricePerDay: number; status: string; available: boolean; branchId?: number | null };
 type Rental = { rentedCarCustomerId: number; licencePlate: string; carCompany: string; model: string; rentStartDate: string; rentEndDate: string; noOfDays: number; priceForRent: number; status: string; createdAt: string; cancellationFee?: number | null };
 const localToday = () => { const n = new Date(); return String(n.getFullYear()) + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0'); };
+const dayAfter = (date: string) => { const value = new Date(`${date}T00:00:00`); value.setDate(value.getDate() + 1); return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`; };
 const apiError = (e: unknown, fallback: string) => e instanceof Error ? e.message : fallback;
 
 export default function RentalsListPage() {
@@ -17,7 +18,7 @@ export default function RentalsListPage() {
   const [cars, setCars] = useState<RentalCar[]>([]);
   const [rentals, setRentals] = useState<Rental[]>([]);
   const [fromDate, setFromDate] = useState(localToday);
-  const [toDate, setToDate] = useState(localToday);
+  const [toDate, setToDate] = useState(() => dayAfter(localToday()));
   const [make, setMake] = useState('');
   const [fuel, setFuel] = useState('All');
   const [sort, setSort] = useState<'low' | 'high'>('low');
@@ -27,7 +28,7 @@ export default function RentalsListPage() {
   const [notice, setNotice] = useState('');
 
   const load = useCallback(async () => {
-    if (!fromDate || !toDate || toDate < fromDate) { setError('Return date must be on or after the pick-up date.'); return; }
+    if (!fromDate || !toDate || toDate <= fromDate) { setError('Return date must be at least one day after the pick-up date.'); return; }
     setLoading(true); setError('');
     try {
       const params = new URLSearchParams({ page: '1', pageSize: '100', fromDate, toDate });
@@ -62,10 +63,12 @@ export default function RentalsListPage() {
     <div className="max-w-5xl mx-auto">
       <div className="flex flex-wrap items-start justify-between gap-3 mb-5"><div><h1 className="font-bold text-xl" style={{ color: 'var(--text)' }}>Rent a Car</h1><p className="text-sm" style={{ color: 'var(--text-3)' }}>Browse available vehicles and daily rates.</p></div><label className="text-xs flex flex-col gap-1.5" style={{ color: 'var(--text-3)' }}>Sort by daily price<select className="inp" style={{ width: 'auto' }} value={sort} onChange={e => setSort(e.target.value as 'low' | 'high')}><option value="low">Lowest first</option><option value="high">Highest first</option></select></label></div>
       {error && <div className="card mb-3 text-sm" role="alert" style={{ color: 'var(--sos)' }}>{error}</div>}{notice && <div className="card mb-3 text-sm" role="status" style={{ color: 'var(--s-completed)' }}>{notice}</div>}
-      <section className="card mb-5 grid sm:grid-cols-4 gap-3"><label className="text-xs" style={{ color: 'var(--text-3)' }}>Pick-up date<input className="inp mt-1" type="date" min={localToday()} value={fromDate} onChange={e => setFromDate(e.target.value)} /></label><label className="text-xs" style={{ color: 'var(--text-3)' }}>Return date<input className="inp mt-1" type="date" min={fromDate || localToday()} value={toDate} onChange={e => setToDate(e.target.value)} /></label><label className="text-xs" style={{ color: 'var(--text-3)' }}>Make<input className="inp mt-1" value={make} placeholder="Any make" onChange={e => setMake(e.target.value)} /></label><label className="text-xs" style={{ color: 'var(--text-3)' }}>Fuel type<select className="inp mt-1" value={fuel} onChange={e => setFuel(e.target.value)}><option>All</option><option>Gasoline</option><option>Diesel</option><option>Electric</option><option>Hybrid</option></select></label></section>
+      <section className="card mb-5 grid sm:grid-cols-4 gap-3"><label className="text-xs" style={{ color: 'var(--text-3)' }}>Pick-up date<input className="inp mt-1" type="date" min={localToday()} value={fromDate} onChange={e => { const nextFrom = e.target.value; setFromDate(nextFrom); if (!toDate || toDate <= nextFrom) setToDate(dayAfter(nextFrom)); }} /></label><label className="text-xs" style={{ color: 'var(--text-3)' }}>Return date<input className="inp mt-1" type="date" min={dayAfter(fromDate || localToday())} value={toDate} onChange={e => setToDate(e.target.value)} /></label><label className="text-xs" style={{ color: 'var(--text-3)' }}>Make<input className="inp mt-1" value={make} placeholder="Any make" onChange={e => setMake(e.target.value)} /></label><label className="text-xs" style={{ color: 'var(--text-3)' }}>Fuel type<select className="inp mt-1" value={fuel} onChange={e => setFuel(e.target.value)}><option>All</option><option>Gasoline</option><option>Diesel</option><option>Electric</option><option>Hybrid</option></select></label></section>
+      {fromDate && toDate <= fromDate && <div className="card mb-4 text-sm" role="alert" style={{ color: 'var(--sos)' }}>Return date must be at least one day after the pick-up date.</div>}
+      {activeRental && <div className="card mb-4 text-sm" role="status" style={{ color: 'var(--text-2)' }}>You already have an {activeRental.status.toLowerCase()} rental ({activeRental.carCompany} {activeRental.model}, {activeRental.rentStartDate} to {activeRental.rentEndDate}). Complete or cancel it before reserving another car.</div>}
       {loading ? <div className="card text-sm" style={{ color: 'var(--text-3)' }}>Loading fleet availability…</div> : <>
         <div className="text-sm mb-3" style={{ color: 'var(--text-3)' }}>{sortedCars.filter(item => item.available).length} available for {fromDate} to {toDate}</div>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">{sortedCars.map(car => <button key={car.licencePlate} type="button" onClick={() => navigate(rentalPaths.detail(car.licencePlate), { state: { from: fromDate, to: toDate } })} className="card card-hover text-left overflow-hidden" style={{ padding: 0 }}>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">{sortedCars.map(car => <button key={car.licencePlate} type="button" disabled={Boolean(activeRental) || toDate <= fromDate} onClick={() => navigate(rentalPaths.detail(car.licencePlate), { state: { from: fromDate, to: toDate } })} className="card card-hover text-left overflow-hidden disabled:cursor-not-allowed disabled:opacity-55" style={{ padding: 0 }}>
           <div className="h-36 flex items-center justify-center relative" style={{ background: 'color-mix(in srgb, var(--primary) 10%, var(--surface-2))', color: 'var(--primary)' }}><Icon name="car" size={64} /><span className="absolute top-3 right-3"><Badge status={car.available ? 'available' : 'unavailable'} /></span></div>
           <div className="p-4"><div className="flex justify-between items-start gap-2 mb-2"><div><div className="font-bold text-sm" style={{ color: 'var(--text)' }}>{car.carCompany} {car.model}</div><div className="text-xs mt-1 font-mono" style={{ color: 'var(--text-3)' }}>{car.licencePlate}</div></div><div className="text-right"><div className="font-bold font-mono" style={{ color: 'var(--primary)' }}>EGP {car.pricePerDay}</div><div className="text-xs" style={{ color: 'var(--text-4)' }}>per day</div></div></div><div className="text-xs flex flex-wrap gap-x-2" style={{ color: 'var(--text-3)' }}><span>{car.fuelType}</span><span>·</span><span>{car.engineType.replace(/([a-z])([A-Z])/g, '$1 $2')}</span><span>·</span><span>{car.color}</span></div></div>
         </button>)}</div>

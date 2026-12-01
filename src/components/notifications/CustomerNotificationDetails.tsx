@@ -80,7 +80,8 @@ export function CustomerNotificationDetails({ notification, onClose, onRead, onC
   const remainingChoices = decisionServices.length - decidedCount;
   const acceptedTotal = services.filter(item => item.approved || choices[item.serviceId] === 'accept').reduce((sum, item) => sum + (item.product?.price ?? 0), 0);
 
-  return <Modal title={<span className="flex flex-wrap items-center gap-2"><span>Notification · Visit #{notification.visitId}</span>{detail && <span className="rounded-full px-2 py-0.5 text-xs font-semibold" style={isWaiting(detail.status) ? { background: 'rgba(217,119,6,0.13)', color: '#B45309' } : { background: 'var(--s-completed-bg)', color: 'var(--s-completed)' }}>{isWaiting(detail.status) ? 'Waiting for your response' : 'Response submitted'}</span>}</span>} onClose={onClose}>
+  return <Modal title={<span className="flex flex-wrap items-center gap-2"><span>Notification · Visit #{notification.visitId}</span>{detail && <span className="rounded-full px-2 py-0.5 text-xs font-semibold" style={isWaiting(detail.status) ? { background: 'rgba(217,119,6,0.13)', color: '#B45309' } : { background: 'var(--s-completed-bg)', color: 'var(--s-completed)' }}>{isWaiting(detail.status) ? 'Waiting for your response' : 'Response submitted'}</span>}</span>} className="notification-visit-modal" onClose={onClose}>
+    <div className="notification-visit-modal-content">
     {loading ? <div className="py-8 text-center text-sm" style={{ color: 'var(--text-3)' }}>Loading diagnosis and services…</div> : <>
       {error && <div className="card mb-3 text-sm" role="alert" style={{ color: 'var(--sos)' }}>{error}</div>}
       {success && <div className="card mb-3 text-sm" role="status" style={{ color: 'var(--s-completed)' }}>{success}</div>}
@@ -109,5 +110,6 @@ export function CustomerNotificationDetails({ notification, onClose, onRead, onC
         </>}
       </>}
     </>}
+    </div>
   </Modal>;
 }

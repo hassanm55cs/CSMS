@@ -14,7 +14,7 @@ type CustomerCar = {
 };
 type CustomerProfile = { fullName: string };
 type KmServiceSchedule = {
-  serviceByKmId: number; kilometerInterval: number; description: string;
+  serviceByKmId: number; kilometerInterval: number; description: string; price?: number;
   products: { productId: number; name: string; price: number }[];
 };
 type RecentBooking = {
@@ -208,7 +208,7 @@ export default function DashboardPage() {
   const greeting = hour < 12 ? t.goodMorning : hour < 18 ? t.welcomeBack : t.welcomeBack;
 
   return (
-    <div className="page-in p-4 sm:p-6 pb-6 max-w-4xl mx-auto">
+    <div className="page-in customer-dashboard-page p-4 sm:p-6 pb-6 max-w-4xl mx-auto">
       {/* Welcome */}
       <div className="mb-6">
         {loading ? (
@@ -216,7 +216,7 @@ export default function DashboardPage() {
         ) : (
           <>
             <h1 className="font-bold text-2xl" style={{ color: 'var(--text)' }}>
-              {greeting}{customerName ? `, ${customerName}` : ''}
+              {greeting}{customerName && <><span>, </span><span className="customer-name-reveal">{customerName}</span></>}
             </h1>
             <p className="text-sm mt-0.5" style={{ color: 'var(--text-3)' }}>
               {new Date().toLocaleDateString('en-EG', { weekday: 'long', month: 'long', day: 'numeric' })}
@@ -268,6 +268,7 @@ export default function DashboardPage() {
               <div className="font-semibold text-sm" style={{ color: 'var(--text)' }}>{schedule.products.map(product => product.name).join(', ') || schedule.description}</div>
               <div className="text-xs mt-0.5" style={{ color: 'var(--text-3)' }}>{car.carCompany} {car.model} · {car.licencePlate}</div>
               <div className="text-xs mt-0.5 font-mono" style={{ color: 'var(--text-4)' }}>Due at {nextDueKm.toLocaleString()} km</div>
+              <div className="text-xs mt-1 font-semibold" style={{ color: 'var(--primary)' }}>Service price · EGP {(schedule.price ?? schedule.products.reduce((total, product) => total + product.price, 0)).toLocaleString()}</div>
             </div>
             <span className="text-xs font-semibold text-right flex-shrink-0" style={{ color: 'var(--primary)' }}>
               In {kilometresRemaining.toLocaleString()} km
@@ -311,18 +312,19 @@ export default function DashboardPage() {
       {/* Recent Activity */}
       <div>
         <h2 className="font-semibold text-sm mb-3" style={{ color: 'var(--text-3)' }}>{t.previousVisits.toUpperCase()}</h2>
-        <div className="card customer-visit-history" style={{ padding: 0 }}>
-          {activityLoading ? (
-            <div className="p-4 space-y-3">{[1,2,3].map(i => <Skel key={i} h="36px" />)}</div>
-          ) : activityError ? (
-            <div className="p-4 text-sm" role="alert" style={{ color: 'var(--text-3)' }}>{activityError}</div>
-          ) : activity.length === 0 ? (
-            <div className="p-4 text-sm" style={{ color: 'var(--text-3)' }}>No previous visits yet.</div>
-          ) : activity.map((item, i) => (
+        {activityLoading ? (
+          <div className="customer-visit-list space-y-3">{[1,2,3].map(i => <div key={i} className="card"><Skel h="36px" /></div>)}</div>
+        ) : activityError ? (
+          <div className="card text-sm" role="alert" style={{ color: 'var(--text-3)' }}>{activityError}</div>
+        ) : activity.length === 0 ? (
+          <div className="card text-sm" style={{ color: 'var(--text-3)' }}>No previous visits yet.</div>
+        ) : (
+          <div className="customer-visit-list space-y-3">
+          {activity.map(item => (
             <button type="button" key={item.visitId} onClick={() => void openVisit(item)}
-              className={`w-full text-left flex items-center gap-3 p-4 hover:bg-[var(--surface-2)] transition-colors ${i < activity.length - 1 ? 'border-b' : ''}`}
-              style={{ borderColor: 'var(--border)' }} aria-label={`View services for ${item.bookingReference}`}>
-              <div className="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: 'var(--primary-light)', color: 'var(--primary)' }}>
+              className="card card-hover customer-visit-card w-full min-w-0 text-left flex items-center gap-3 p-4"
+              aria-label={`View services for ${item.bookingReference}`}>
+              <div className="customer-visit-card-icon w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ color: 'var(--primary)' }}>
                 <Icon name="wrench" size={17} />
               </div>
               <div className="flex-1 min-w-0">
@@ -335,7 +337,8 @@ export default function DashboardPage() {
               <div className="text-right"><Badge status={activityStatus(item.status)} /></div>
             </button>
           ))}
-        </div>
+          </div>
+        )}
       </div>
       {selectedVisit && (
         <Modal title={`Visit ${visitDetail?.bookingReference ?? selectedVisit.bookingReference}`} onClose={() => { setSelectedVisit(null); setVisitDetail(null); }}>

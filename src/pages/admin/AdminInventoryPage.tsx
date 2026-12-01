@@ -254,7 +254,7 @@ export default function AdminInventoryPage() {
   };
 
   return (
-    <div className="page-in p-4 sm:p-6">
+    <div className="page-in admin-inventory-page p-4 sm:p-6">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <div>
@@ -412,7 +412,7 @@ export default function AdminInventoryPage() {
       </div>
 
       {/* Inventory List Table */}
-      <div className="card overflow-x-auto" style={{ padding: 0 }}>
+      <div className="card admin-inventory-table overflow-x-auto" style={{ padding: 0 }}>
         {loading ? (
           <p className="p-6 text-sm" style={{ color: 'var(--text-3)' }}>Loading inventory…</p>
         ) : rows.length === 0 ? (
@@ -431,13 +431,13 @@ export default function AdminInventoryPage() {
           <table>
             <thead>
               <tr>
-                <th>Branch</th>
+                <th className="inventory-mobile-hide">Branch</th>
                 <th>Product</th>
-                <th>Unit Price</th>
-                <th>Status</th>
+                <th className="inventory-mobile-hide">Unit Price</th>
+                <th className="inventory-mobile-hide">Status</th>
                 <th>Quantity</th>
-                <th>Value</th>
-                <th>Actions</th>
+                <th className="inventory-mobile-hide">Value</th>
+                <th className="inventory-mobile-hide">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -449,17 +449,32 @@ export default function AdminInventoryPage() {
 
                 return (
                   <tr key={key}>
-                    <td className="font-medium" style={{ color: 'var(--text)' }}>{r.branchName}</td>
+                    <td className="inventory-mobile-hide font-medium" style={{ color: 'var(--text)' }}>{r.branchName}</td>
                     <td>
                       <div className="font-semibold text-sm" style={{ color: 'var(--text)' }}>{r.productName}</div>
+                      <div className="inventory-mobile-branch text-xs" style={{ color: 'var(--text-3)' }}>{r.branchName}</div>
                       <div className="text-xs font-mono" style={{ color: 'var(--text-4)' }}>
                         #{r.productId}{r.warrantyMonths > 0 ? ` · ${r.warrantyMonths}m warranty` : ''}
                       </div>
+                      <div className="inventory-mobile-quantity mt-1">
+                        <span className="inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold tabular-nums" style={{ color: 'var(--text)', borderColor: 'var(--border-2)', background: 'var(--surface-2)' }}>
+                          Quantity: {r.quantity}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="inventory-mobile-remove btn btn-ghost btn-sm text-red-500 mt-1"
+                        style={{ color: 'var(--sos)', borderColor: 'color-mix(in srgb, var(--sos) 38%, var(--border))', background: 'color-mix(in srgb, var(--sos) 10%, transparent)' }}
+                        disabled={isSaving}
+                        onClick={() => void remove(r)}
+                      >
+                        Remove from branch
+                      </button>
                     </td>
-                    <td className="font-mono text-sm" style={{ color: 'var(--text-2)' }}>
+                    <td className="inventory-mobile-hide font-mono text-sm" style={{ color: 'var(--text-2)' }}>
                       EGP {r.price.toLocaleString()}
                     </td>
-                    <td>
+                    <td className="inventory-mobile-hide">
                       <span className={`badge ${status.badgeClass}`}>{status.label}</span>
                     </td>
                     <td>
@@ -512,10 +527,10 @@ export default function AdminInventoryPage() {
                         )}
                       </div>
                     </td>
-                    <td className="font-mono text-sm" style={{ color: 'var(--text-2)' }}>
+                    <td className="inventory-mobile-hide font-mono text-sm" style={{ color: 'var(--text-2)' }}>
                       EGP {(r.price * r.savedQuantity).toLocaleString()}
                     </td>
-                    <td>
+                    <td className="inventory-mobile-hide">
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm text-red-500"

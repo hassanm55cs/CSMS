@@ -8,10 +8,12 @@ import { getTokenDisplayName } from '../../utils/userDisplayName';
 export function CustomerHeader({
   customerName,
   notificationCount,
+  emergencyNotificationCount,
   onNotificationsBellClick,
 }: {
   customerName?: string;
   notificationCount: number;
+  emergencyNotificationCount: number;
   onNotificationsBellClick: () => Promise<void>;
 }) {
   const navigate = useNavigate();
@@ -27,7 +29,7 @@ export function CustomerHeader({
         <span className="font-bold text-base tracking-tight" style={{ color: 'var(--text)' }}>CSMS</span>
       </div>
       <div className="flex items-center gap-1.5">
-        <CustomerNotificationWidget unreadCount={notificationCount} onBellClick={onNotificationsBellClick} />
+        <CustomerNotificationWidget unreadCount={notificationCount} emergencyUnreadCount={emergencyNotificationCount} onBellClick={onNotificationsBellClick} />
         <TopBarControls onLogout={logout} onProfile={() => navigate(ROUTES.customer.profile)} userName={displayName} />
       </div>
     </header>

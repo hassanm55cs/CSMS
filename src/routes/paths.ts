@@ -39,6 +39,7 @@ export const ROUTES = {
     drivers:   '/admin/drivers',
     products:  '/admin/products',
     inventory: '/admin/inventory',
+    rentals:   '/admin/rentals',
     schedules: '/admin/service-schedules',
     emergencies:'/admin/emergencies',
     records:   '/admin/records',

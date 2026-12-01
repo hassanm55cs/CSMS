@@ -193,7 +193,7 @@ export default function CustomerVisitsPage() {
     : 0;
 
   return (
-    <div className="page-in p-4 sm:p-6 pb-6 max-w-4xl mx-auto">
+    <div className="page-in customer-visits-page p-4 sm:p-6 pb-6 max-w-4xl mx-auto">
       <div className="mb-6">
         <h1 className="font-bold text-2xl" style={{ color: 'var(--text)' }}>Visits</h1>
         <p className="text-sm mt-1" style={{ color: 'var(--text-3)' }}>Your service visit history. Select a visit to see its services or confirm recommendations.</p>
@@ -202,12 +202,11 @@ export default function CustomerVisitsPage() {
       {loading ? <div className="card text-sm" style={{ color: 'var(--text-3)' }}>Loading visits…</div>
         : error ? <div className="card text-sm" role="alert" style={{ color: 'var(--sos)' }}>{error}</div>
         : visits.length === 0 ? <div className="card text-sm" style={{ color: 'var(--text-3)' }}>You don’t have any visits yet.</div>
-        : <div className="card customer-visit-history" style={{ padding: 0 }}>
-          {visits.map((visit, index) => (
+        : <div className="customer-visit-list space-y-3">
+          {visits.map(visit => (
             <button key={visit.visitId} type="button" onClick={() => void openVisit(visit)}
-              className={`w-full text-left flex items-center gap-4 p-4 hover:bg-[var(--surface-2)] transition-colors ${index < visits.length - 1 ? 'border-b' : ''}`}
-              style={{ borderColor: 'var(--border)' }}>
-              <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: 'var(--primary-light)', color: 'var(--primary)' }}>
+              className="card card-hover customer-visit-card w-full min-w-0 text-left flex items-center gap-4 p-4">
+              <div className="customer-visit-card-icon w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ color: 'var(--primary)' }}>
                 <Icon name="wrench" size={19} />
               </div>
               <div className="flex-1 min-w-0">
@@ -231,7 +230,7 @@ export default function CustomerVisitsPage() {
       {selected && <Modal className="visit-detail-modal" title={detail?.bookingReference ?? selected.bookingReference} onClose={() => { setSelected(null); setDetail(null); }}>
         {detailLoading ? <div className="py-8 text-center text-sm" style={{ color: 'var(--text-3)' }}>Loading visit details…</div>
           : detailError && !detail ? <div className="py-4 text-sm" role="alert" style={{ color: 'var(--sos)' }}>{detailError}</div>
-          : detail && <div className="space-y-4">
+          : detail && <div key={`customer-visit-detail-${detail.visitId}`} className="visit-detail-loaded space-y-4">
             {detailError && <div className="card text-sm" role="alert" style={{ color: 'var(--sos)' }}>{detailError}</div>}
             {confirmMessage && <div className="card text-sm" role="status" style={{ color: 'var(--s-completed)' }}>{confirmMessage}</div>}
             <div className="rounded-xl p-3 text-sm" style={{ background: 'var(--surface-2)' }}>
@@ -247,16 +246,16 @@ export default function CustomerVisitsPage() {
             <h2 className="font-semibold" style={{ color: 'var(--text)' }}>Services for this visit</h2>
             {detail.services.length === 0 ? <p className="text-sm" style={{ color: 'var(--text-3)' }}>No services have been added to this visit yet.</p>
               : <div className="space-y-2">{detail.services.map(service => (
-                <div className="card" key={service.serviceId} style={{ padding: 14 }}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-semibold text-sm" style={{ color: 'var(--text)' }}>{service.product?.name ?? service.description}</span>
+                <div className="card min-w-0" key={service.serviceId} style={{ padding: 14 }}>
+                  <div className="flex min-w-0 items-start justify-between gap-3">
+                    <div className="flex min-w-0 flex-1 items-center gap-2 flex-wrap">
+                      <span className="min-w-0 break-words font-semibold text-sm" style={{ color: 'var(--text)' }}>{service.product?.name ?? service.description}</span>
                       <SeverityPill severity={normalizeSeverity(service.statusService)} />
                     </div>
-                    {service.product && <span className="text-sm font-mono flex-shrink-0" style={{ color: 'var(--primary)' }}>EGP {service.product.price}</span>}
+                    {service.product && <span className="flex-shrink-0 text-right text-sm font-mono" style={{ color: 'var(--primary)' }}>EGP {service.product.price}</span>}
                   </div>
                   {service.product && service.description !== service.product.name && <p className="text-xs mt-1" style={{ color: 'var(--text-3)' }}>{service.description}</p>}
-                  <div className="flex justify-between gap-3 mt-2 text-xs" style={{ color: 'var(--text-3)' }}>
+                  <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 mt-2 text-xs" style={{ color: 'var(--text-3)' }}>
                     <span>{service.statusService}</span>
                     <span>{service.approved ? 'Approved' : isWaitingForCustomer(detail.status) ? 'Awaiting your decision' : 'Rejected'}</span>
                   </div>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Field } from '../../components/ui/Field';
 import { RouteMap } from '../../components/maps/RouteMap';
 import { SOS_PROBLEM_TYPES } from '../../data/mock-data';
@@ -13,6 +14,7 @@ type EmergencyDetail = {
   carLicencePlate: string;
   problemType: string;
   description?: string | null;
+  updatedAt?: string | null;
   latitude: number;
   longitude: number;
   status: string;
@@ -39,6 +41,8 @@ function normalizeStatus(status?: string): string {
 }
 
 export default function SOSPage() {
+  const [searchParams] = useSearchParams();
+  const requestedEmergencyId = Number(searchParams.get('requestId')) || null;
   const [step, setStep] = useState<'pick' | 'location' | 'tracking'>('pick');
   const [problem, setProblem] = useState<typeof SOS_PROBLEM_TYPES[0] | null>(null);
   const [cars, setCars] = useState<CustomerCar[]>([]);
@@ -66,6 +70,19 @@ export default function SOSPage() {
       }
 
       const requests = unwrapList<EmergencyDetail>(requestsResult);
+      if (requestedEmergencyId) {
+        try {
+          const requested = await adminApi<EmergencyDetail>(`/emergency-requests/${requestedEmergencyId}`);
+          if (requested?.emergencyRequestId) {
+            setActiveRequest(requested);
+            setCoordinates({ latitude: requested.latitude, longitude: requested.longitude });
+            setStep('tracking');
+            return;
+          }
+        } catch {
+          // Fall back to the current active request if the selected history item is unavailable.
+        }
+      }
       const ongoing = requests.find(r => ACTIVE_STATUSES.includes(normalizeStatus(r.status)));
       if (ongoing) {
         setActiveRequest(ongoing);
@@ -75,7 +92,7 @@ export default function SOSPage() {
     } catch {
       // Ignore initial load errors; user can still submit manually
     }
-  }, []);
+  }, [requestedEmergencyId]);
 
   useEffect(() => {
     void loadCarsAndActiveRequest();
@@ -123,8 +140,14 @@ export default function SOSPage() {
     }
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
+        if (coords.accuracy > 250) {
+          setLocationState('error');
+          setLocationError(`GPS accuracy is about ±${Math.round(coords.accuracy)} m. Wait for a better fix or tap your exact location on the map.`);
+          return;
+        }
         setCoordinates({ latitude: coords.latitude, longitude: coords.longitude });
         setLocationState('ready');
+        setLocationError('');
       },
       error => {
         setLocationState('error');
@@ -136,7 +159,7 @@ export default function SOSPage() {
               : 'Could not get GPS location. Tap on the map to set your pin.',
         );
       },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 },
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
     );
   };
 
@@ -203,6 +226,8 @@ export default function SOSPage() {
     const statusKey = normalizeStatus(activeRequest.status);
     const isCancelled = statusKey === 'cancelled';
     const isCompleted = statusKey === 'completed';
+    const lastUpdatedAt = activeRequest.updatedAt ? Date.parse(activeRequest.updatedAt) : 0;
+    const driverLocationIsFresh = Boolean(activeRequest.driverLocation && lastUpdatedAt && Date.now() - lastUpdatedAt <= 30000);
     const currentIdx = statusSteps.findIndex(s => s.id === (statusKey === 'confirmed' ? 'assigned' : statusKey));
 
     return (
@@ -244,6 +269,17 @@ export default function SOSPage() {
                 : null
             }
           />
+          {!isCompleted && !isCancelled && (
+            <p className="text-xs mt-2" role="status" style={{ color: 'var(--text-3)' }}>
+              {driverLocationIsFresh
+                ? 'Live driver location is shown on the map and updates automatically.'
+                : activeRequest.driverLocation
+                  ? `Showing the driver’s last reported location${lastUpdatedAt ? ` · updated ${Math.max(0, Math.floor((Date.now() - lastUpdatedAt) / 1000))} sec ago` : ''}.`
+                  : activeRequest.driver
+                    ? 'Driver assigned. Waiting for GPS; the driver needs to open dispatch and allow location access.'
+                  : 'Live driver tracking will appear here after a driver accepts your request.'}
+            </p>
+          )}
         </div>
 
         {activeRequest.driver && (

@@ -97,7 +97,7 @@ export default function AdminBranchesPage() {
   };
 
   return (
-    <div className="page-in p-4 sm:p-6">
+    <div className="page-in admin-branches-page p-4 sm:p-6">
       <div className="flex items-center justify-between mb-5">
         <div><h1 className="font-bold text-xl" style={{ color: 'var(--text)' }}>Branches</h1><p className="text-sm" style={{ color: 'var(--text-3)' }}>Manage branch details and operating hours.</p></div>
         <button className="btn btn-primary btn-sm" onClick={() => { setEditingId(null); setManagerOptions([]); setForm(emptyForm()); setShowForm(true); }}>+ Add Branch</button>
@@ -123,7 +123,7 @@ export default function AdminBranchesPage() {
         </div>
         <div className="sm:col-span-2 lg:col-span-3 flex justify-end gap-2"><button type="button" className="btn btn-secondary" onClick={() => setShowForm(false)}>Cancel</button><button className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save Changes' : 'Create Branch'}</button></div>
       </form>}
-      <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+      <div className="card admin-branches-table" style={{ padding: 0, overflowX: 'auto' }}>
         {loading ? <p className="p-5 text-sm" style={{ color: 'var(--text-3)' }}>Loading branches…</p> : (
           <table><thead><tr><th>Branch</th><th>Manager</th><th>Employees</th><th>Drivers</th><th>Hours</th><th>Actions</th></tr></thead>
             <tbody>{branches.map(branch => <tr key={branch.branchId}>

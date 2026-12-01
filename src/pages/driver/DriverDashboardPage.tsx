@@ -39,9 +39,18 @@ type DriverEmergency = {
 };
 
 const ACTIVE_STATUSES = ['assigned', 'confirmed', 'ontheway', 'arrived', 'tobranch'];
+const ARRIVAL_RADIUS_KM = 0.1;
 
 function statusKey(status?: string) {
   return (status ?? '').replace(/[^a-z]/gi, '').toLowerCase();
+}
+
+function driverActionError(cause: unknown, fallback: string) {
+  const message = cause instanceof Error ? cause.message : fallback;
+  if (message.includes('(403)')) {
+    return 'Access denied (403). Refresh dispatch; if this job is still listed, ask an admin to confirm it is assigned to your driver account.';
+  }
+  return message;
 }
 
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number) {
@@ -62,7 +71,9 @@ export default function DriverDashboardPage() {
   const [trucks, setTrucks] = useState<TruckOption[]>([]);
   const [selectedTruck, setSelectedTruck] = useState('');
   const [gps, setGps] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null);
   const [gpsError, setGpsError] = useState('');
+  const [gpsSyncError, setGpsSyncError] = useState('');
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState('');
   const [error, setError] = useState('');
@@ -92,9 +103,6 @@ export default function DriverDashboardPage() {
       setTrucks(availableTrucks);
       if (availableTrucks.length > 0) {
         setSelectedTruck(current => current || availableTrucks[0].licencePlate);
-      }
-      if (me.latitude != null && me.longitude != null) {
-        setGps(current => current ?? { latitude: me.latitude!, longitude: me.longitude! });
       }
       setError('');
     } catch (cause) {
@@ -129,12 +137,7 @@ export default function DriverDashboardPage() {
     [myRequests],
   );
 
-  const pushLocation = useCallback(async (latitude: number, longitude: number, isAvailable?: boolean, showFeedback = false) => {
-    if (showFeedback) {
-      setBusyAction('gps');
-      setError('');
-      setMessage('');
-    }
+  const pushLocation = useCallback(async (latitude: number, longitude: number, isAvailable?: boolean) => {
     try {
       const updated = await adminApi<{ latitude: number; longitude: number; isAvailable: boolean }>('/Driver/me/location', {
         method: 'PUT',
@@ -146,30 +149,35 @@ export default function DriverDashboardPage() {
       });
       setGps({ latitude: updated.latitude, longitude: updated.longitude });
       setProfile(current => (current ? { ...current, isAvailable: updated.isAvailable, latitude: updated.latitude, longitude: updated.longitude } : current));
-      if (showFeedback) {
-        setMessage(`Live GPS sent (${updated.latitude.toFixed(4)}, ${updated.longitude.toFixed(4)}).`);
-      }
+      setGpsSyncError('');
     } catch (cause) {
-      if (isAvailable !== undefined || showFeedback) {
-        setError(cause instanceof Error ? cause.message : 'Could not update GPS location.');
-      }
-    } finally {
-      if (showFeedback) setBusyAction('');
+      setGpsSyncError(driverActionError(cause, 'Could not update GPS location.'));
     }
   }, []);
 
-  // Watch browser GPS so map & customer tracking stay live
+  // Start GPS sharing automatically for an active job; the customer receives every successful update.
   useEffect(() => {
+    if (!activeJob) {
+      setGps(null);
+      setGpsAccuracy(null);
+      setGpsError('');
+      setGpsSyncError('');
+      lastSentLocationRef.current = 0;
+      return;
+    }
     if (!navigator.geolocation) {
       setGpsError('Browser GPS is unavailable.');
       return;
     }
     const watchId = navigator.geolocation.watchPosition(
       ({ coords }) => {
-        setGpsError('');
+        setGpsAccuracy(coords.accuracy);
+        setGpsError(coords.accuracy > 250
+          ? `GPS is approximate (±${Math.round(coords.accuracy)} m). Move to an open area for a more precise fix.`
+          : '');
         setGps({ latitude: coords.latitude, longitude: coords.longitude });
         const now = Date.now();
-        if (now - lastSentLocationRef.current >= 10000) {
+        if (now - lastSentLocationRef.current >= 5000) {
           lastSentLocationRef.current = now;
           void pushLocation(coords.latitude, coords.longitude);
         }
@@ -177,10 +185,10 @@ export default function DriverDashboardPage() {
       () => {
         setGpsError('Allow location access to enable live navigation and GPS tracking.');
       },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 },
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
     );
     return () => navigator.geolocation.clearWatch(watchId);
-  }, [pushLocation]);
+  }, [activeJob?.emergencyRequestId, pushLocation]);
 
   const acceptRequest = async (requestId: number) => {
     setBusyAction(`accept-${requestId}`);
@@ -194,7 +202,7 @@ export default function DriverDashboardPage() {
       setMessage(`Accepted emergency request #${requestId}.`);
       await loadAll(true);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not accept this request.');
+      setError(driverActionError(cause, 'Could not accept this request.'));
     } finally {
       setBusyAction('');
     }
@@ -215,7 +223,7 @@ export default function DriverDashboardPage() {
       setMessage(`Request #${requestId} marked as ${nextStatus}.`);
       await loadAll(true);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not update job status.');
+      setError(driverActionError(cause, 'Could not update job status.'));
     } finally {
       setBusyAction('');
     }
@@ -243,11 +251,13 @@ export default function DriverDashboardPage() {
 
   const toggleAvailability = async () => {
     if (!profile) return;
-    const targetLat = gps?.latitude ?? profile.branchLatitude ?? 30.0444;
-    const targetLng = gps?.longitude ?? profile.branchLongitude ?? 31.2357;
+    if (!gps) {
+      setError('Allow location access and wait for the driver location to appear before changing availability.');
+      return;
+    }
     setBusyAction('availability');
     setError('');
-    await pushLocation(targetLat, targetLng, !profile.isAvailable);
+    await pushLocation(gps.latitude, gps.longitude, !profile.isAvailable);
     setBusyAction('');
   };
 
@@ -281,13 +291,7 @@ export default function DriverDashboardPage() {
   };
 
   const driverOrigin = gps
-    ? { latitude: gps.latitude, longitude: gps.longitude, label: 'Your Location' }
-    : profile?.branchLatitude != null && profile?.branchLongitude != null
-      ? { latitude: profile.branchLatitude, longitude: profile.branchLongitude, label: profile.branchName || 'Your Branch' }
-      : null;
-
-  const branchPoint = profile?.branchLatitude != null && profile?.branchLongitude != null
-    ? { latitude: profile.branchLatitude, longitude: profile.branchLongitude, label: profile.branchName || 'Branch' }
+    ? { latitude: gps.latitude, longitude: gps.longitude, label: 'Your live location' }
     : null;
 
   const nextAction = (() => {
@@ -298,6 +302,11 @@ export default function DriverDashboardPage() {
     if (key === 'arrived') return { status: 'Completed' as const, label: 'Complete Job' };
     return null;
   })();
+  const activeJobDistanceKm = activeJob && gps
+    ? haversineKm(gps.latitude, gps.longitude, activeJob.latitude, activeJob.longitude)
+    : null;
+  const arrivalBlocked = nextAction?.status === 'Arrived' &&
+    (activeJobDistanceKm == null || activeJobDistanceKm > ARRIVAL_RADIUS_KM);
 
   return (
     <div className="page-in p-4 sm:p-6 max-w-5xl mx-auto">
@@ -312,7 +321,7 @@ export default function DriverDashboardPage() {
           </h1>
           <p className="text-xs mt-0.5" style={{ color: 'var(--text-3)' }}>
             {profile?.branchName ? `Branch: ${profile.branchName}` : profile ? `Branch #${profile.branchId}` : 'Loading profile…'}
-            {gps ? ` · GPS ${gps.latitude.toFixed(4)}, ${gps.longitude.toFixed(4)}` : ''}
+            {gps ? ` · GPS accuracy ±${Math.round(gpsAccuracy ?? 0)} m` : gpsAccuracy != null ? ` · GPS accuracy ±${Math.round(gpsAccuracy)} m` : ' · Waiting for GPS location'}
           </p>
         </div>
 
@@ -438,9 +447,14 @@ export default function DriverDashboardPage() {
                     longitude: activeJob.longitude,
                     label: `${activeJob.customer.fullName} (${activeJob.car.licencePlate})`,
                   }}
-                  branch={branchPoint}
                   showTurnByTurn
+                  navigationEnabled
+                  navigationFromCurrentLocation
+                  followOrigin
                 />
+                <p className="text-xs mt-2" style={{ color: gpsSyncError ? 'var(--sos)' : 'var(--text-3)' }} role={gpsSyncError ? 'alert' : 'status'}>
+                  {gpsSyncError || 'Location sharing is automatic while this job is active.'}
+                </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -448,24 +462,21 @@ export default function DriverDashboardPage() {
                   <button
                     type="button"
                     className="btn btn-primary"
-                    disabled={busyAction !== ''}
+                    disabled={busyAction !== '' || arrivalBlocked}
+                    title={arrivalBlocked ? 'GPS must place you within 100 meters of the customer.' : undefined}
                     onClick={() => void advanceStatus(activeJob.emergencyRequestId, nextAction.status)}
                   >
                     {busyAction === `status-${nextAction.status}` ? 'Updating…' : nextAction.label}
                   </button>
                 )}
-                {(gps || driverOrigin) && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    disabled={busyAction !== ''}
-                    onClick={() => {
-                      const target = gps ?? driverOrigin!;
-                      void pushLocation(target.latitude, target.longitude, undefined, true);
-                    }}
-                  >
-                    {busyAction === 'gps' ? 'Sending GPS…' : 'Send Live GPS Now'}
-                  </button>
+                {nextAction?.status === 'Arrived' && (
+                  <p className="basis-full text-xs" role="status" style={{ color: arrivalBlocked ? 'var(--text-3)' : 'var(--s-completed)' }}>
+                    {activeJobDistanceKm == null
+                      ? 'Waiting for GPS to confirm your distance from the customer.'
+                      : arrivalBlocked
+                        ? `${Math.round(activeJobDistanceKm * 1000)} m from the customer. Mark arrived within 100 m.`
+                        : 'GPS confirms you are within 100 m of the customer.'}
+                  </p>
                 )}
                 <button
                   type="button"

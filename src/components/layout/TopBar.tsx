@@ -16,7 +16,7 @@ export function TopBar({ role, onLogout }: { role: Role; onLogout: () => void })
     <header className="app-header sticky top-0 z-40 flex items-center justify-between h-14 px-4 sm:px-6 border-b"
       style={{ borderColor: 'var(--border)' }}>
       <div className="flex items-center gap-2.5 cursor-pointer" onClick={() => navigate(homePathForRole(role))}>
-        <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: 'var(--primary)' }}><svg width="16" height="16" viewBox="0 0 220 80" fill="white" aria-hidden="true"><rect x="18" y="30" width="184" height="34" rx="9" /><path d="M58 30 L76 11 L150 11 L170 30 Z" opacity="0.7" /><circle cx="58" cy="64" r="14" /><circle cx="168" cy="64" r="14" /></svg></div>
+        {role !== 'admin' && <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: 'var(--primary)' }}><svg width="16" height="16" viewBox="0 0 220 80" fill="white" aria-hidden="true"><rect x="18" y="30" width="184" height="34" rx="9" /><path d="M58 30 L76 11 L150 11 L170 30 Z" opacity="0.7" /><circle cx="58" cy="64" r="14" /><circle cx="168" cy="64" r="14" /></svg></div>}
         <span className="font-bold text-base tracking-tight" style={{ color: 'var(--text)' }}>{t.appName}</span>
       </div>
       <div className="flex items-center gap-1.5">

@@ -77,10 +77,13 @@ export default function EmployeeVisitsPage() {
   const openVisit = async (visit: EmployeeVisit) => {
     setSelected(visit); setServices([]); setBranchProducts([]); setDrafts([]); setSelectedProductIds([]); setProductSeverities({}); setProductSearch(''); setProductStockFilter('available'); setProductPage(1); setProductTotalPages(1); setError(''); setSuccess('');
     setLoadingDetail(true);
+    let claimingVisit = false;
     try {
       let currentVisit = visit;
       if (!visit.employeeId) {
+        claimingVisit = true;
         currentVisit = await adminApi<EmployeeVisit>(`/visits/${visit.visitId}/assignment`, { method: 'PUT' });
+        claimingVisit = false;
         setSelected(currentVisit);
         await refreshVisits();
       }
@@ -88,7 +91,16 @@ export default function EmployeeVisitsPage() {
       setServices(unwrapList<ServiceItem>(servicesResult));
       if (!isHistory) await loadProducts(visit, 1, '', 'available');
     } catch (cause) {
-      setError(apiError(cause, 'Could not open this visit.'));
+      if (claimingVisit) {
+        setSelected(null);
+        const params = new URLSearchParams(searchParams);
+        params.delete('visitId');
+        setSearchParams(params, { replace: true });
+        await refreshVisits();
+        setError('This visit was just claimed by another employee and is no longer in your open list.');
+      } else {
+        setError(apiError(cause, 'Could not open this visit.'));
+      }
     } finally { setLoadingDetail(false); }
   };
 
@@ -213,16 +225,16 @@ export default function EmployeeVisitsPage() {
   const filteredProducts = branchProducts;
   const customerSelectedProductIds = new Set(services.filter(item => item.approved).map(item => item.product?.productId).filter((id): id is number => typeof id === 'number'));
 
-  if (selected) return <div className="page-in p-4 sm:p-6 max-w-5xl mx-auto">
-    <div className="flex flex-wrap items-start gap-3 mb-5"><button onClick={closeVisit} className="btn btn-secondary btn-sm">← Back to {isHistory ? 'history' : 'open visits'}</button><div className="flex-1 min-w-0"><h1 className="font-bold text-xl" style={{ color: 'var(--text)' }}>{selected.bookingReference}</h1><p className="text-sm mt-1" style={{ color: 'var(--text-3)' }}>{selected.carCompany} {selected.carModel} · {selected.carLicencePlate} · {selected.serviceDate}</p></div><VisitStatusBadge status={selected.status} /></div>
+  if (selected) return <div key={`visit-detail-${selected.visitId}`} className="page-in visit-detail-view w-full min-w-0 p-3 sm:p-6 max-w-5xl mx-auto overflow-x-hidden">
+    <div className="flex flex-wrap items-start gap-3 mb-5 min-w-0"><button onClick={closeVisit} className="btn btn-secondary btn-sm flex-shrink-0">← Back to {isHistory ? 'history' : 'open visits'}</button><div className="flex-1 min-w-0"><h1 className="font-bold text-xl break-words" style={{ color: 'var(--text)' }}>{selected.bookingReference}</h1><p className="text-sm mt-1 break-words" style={{ color: 'var(--text-3)' }}>{selected.carCompany} {selected.carModel} · {selected.carLicencePlate} · {selected.serviceDate}</p></div><VisitStatusBadge status={selected.status} /></div>
     {error && <div className="card mb-4 text-sm" role="alert" style={{ color: 'var(--sos)' }}>{error}</div>}
     {success && <div className="card mb-4 text-sm" role="status" style={{ color: 'var(--s-completed)' }}>{success}</div>}
-    {loadingDetail ? <div className="card text-sm" style={{ color: 'var(--text-3)' }}>Loading visit services and branch products…</div> : <div className="grid lg:grid-cols-5 gap-4">
-      <section className="card lg:col-span-2"><h2 className="font-bold mb-3" style={{ color: 'var(--text)' }}>Visit information</h2><div className="space-y-2 text-sm"><div className="flex justify-between gap-2"><span style={{ color: 'var(--text-3)' }}>Vehicle</span><span className="text-right" style={{ color: 'var(--text)' }}>{selected.carCompany} {selected.carModel}</span></div><div className="flex justify-between gap-2"><span style={{ color: 'var(--text-3)' }}>Plate</span><span className="font-mono" style={{ color: 'var(--text)' }}>{selected.carLicencePlate}</span></div><div className="flex justify-between gap-2"><span style={{ color: 'var(--text-3)' }}>Branch</span><span className="text-right" style={{ color: 'var(--text)' }}>{selected.branchName}</span></div><div className="flex justify-between gap-2"><span style={{ color: 'var(--text-3)' }}>Services</span><span style={{ color: 'var(--text)' }}>{services.length}</span></div></div>
+    {loadingDetail ? <div className="card min-w-0 text-sm" style={{ color: 'var(--text-3)' }}>Loading visit services and branch products…</div> : <div className="grid min-w-0 grid-cols-1 lg:grid-cols-5 gap-4">
+      <section className="card min-w-0 lg:col-span-2"><h2 className="font-bold mb-3" style={{ color: 'var(--text)' }}>Visit information</h2><div className="space-y-2 text-sm"><div className="flex justify-between gap-2 min-w-0"><span className="flex-shrink-0" style={{ color: 'var(--text-3)' }}>Vehicle</span><span className="min-w-0 break-words text-right" style={{ color: 'var(--text)' }}>{selected.carCompany} {selected.carModel}</span></div><div className="flex justify-between gap-2 min-w-0"><span className="flex-shrink-0" style={{ color: 'var(--text-3)' }}>Plate</span><span className="min-w-0 break-all font-mono text-right" style={{ color: 'var(--text)' }}>{selected.carLicencePlate}</span></div><div className="flex justify-between gap-2 min-w-0"><span className="flex-shrink-0" style={{ color: 'var(--text-3)' }}>Branch</span><span className="min-w-0 break-words text-right" style={{ color: 'var(--text)' }}>{selected.branchName}</span></div><div className="flex justify-between gap-2"><span style={{ color: 'var(--text-3)' }}>Services</span><span style={{ color: 'var(--text)' }}>{services.length}</span></div></div>
         <h3 className="font-semibold text-sm mt-5 mb-2">Customer decisions</h3>{services.length === 0 ? <p className="text-xs" style={{ color: 'var(--text-3)' }}>No service items are attached to this visit.</p> : <div className="space-y-2">{services.map(item => <div key={item.serviceId} className="rounded-xl p-3" style={{ background: 'var(--surface-2)' }}><div className="flex justify-between gap-2"><span className="text-sm font-medium" style={{ color: 'var(--text)' }}>{item.product?.name ?? item.description}</span><span className="text-xs font-mono" style={{ color: 'var(--primary)' }}>EGP {item.product?.price ?? 0}</span></div><div className="text-xs mt-1" style={{ color: 'var(--text-3)' }}>{displayServiceDescription(item.description) && <>{displayServiceDescription(item.description)} · </>}{item.statusService}</div><span className="inline-block mt-2 rounded-full px-2 py-0.5 text-xs font-semibold" style={item.approved ? { background: 'var(--s-completed-bg)', color: 'var(--s-completed)' } : customerResponded ? { background: 'rgba(220,38,38,0.1)', color: 'var(--sos)' } : { background: 'rgba(217,119,6,0.13)', color: '#B45309' }}>{serviceDecision(item)}</span></div>)}</div>}
       </section>
 
-      <section className="card lg:col-span-3">
+      <section className="card min-w-0 lg:col-span-3">
         {diagnosisStage && <>
           <h2 className="font-bold mb-1" style={{ color: 'var(--text)' }}>{status === 'rejected' ? 'Revise diagnosis' : 'Submit diagnosis'}</h2><p className="text-sm mb-4" style={{ color: 'var(--text-3)' }}>{status === 'rejected' ? 'The customer rejected these recommendations. They are marked below and cannot be selected again. Choose different available products to send a revised diagnosis.' : `Add recommendations using products available at ${selected.branchName}. The customer will receive a notification when you submit.`}</p>
           <div className="mb-4">
@@ -259,6 +271,10 @@ export default function EmployeeVisitsPage() {
           <button type="button" className="btn btn-secondary btn-sm" disabled={selectedProductIds.length === 0 || !description.trim()} onClick={addDiagnosisItems}>Add selected products</button>
           {drafts.length > 0 && <div className="space-y-2 mt-4">{drafts.map(item => { const product = branchProducts.find(row => row.productId === item.productId); return <div key={item.localId} className="flex items-start gap-3 p-3 rounded-xl" style={{ background: 'var(--surface-2)' }}><div className="flex-1"><div className="font-semibold text-sm" style={{ color: 'var(--text)' }}>{product?.name} · EGP {product?.price}</div><div className="text-sm mt-1" style={{ color: 'var(--text-2)' }}>{item.description}</div><div className="text-xs mt-1 capitalize" style={{ color: 'var(--text-3)' }}>{item.severity}</div></div><button className="btn btn-ghost btn-sm" aria-label="Remove recommendation" onClick={() => setDrafts(current => current.filter(draft => draft.localId !== item.localId))}>Remove</button></div>; })}</div>}
           <button className="btn btn-primary w-full mt-4" disabled={busy || drafts.length === 0} onClick={() => void submitDiagnosis()}>{busy ? 'Submitting…' : 'Submit diagnosis & notify customer'}</button>
+          {approvedServices.length > 0 && <div className="mt-4 pt-4 border-t" style={{ borderColor: 'var(--border)' }}>
+            <p className="text-xs mb-2" style={{ color: 'var(--text-3)' }}>Adding products is optional. The customer’s already selected services can proceed without extra recommendations.</p>
+            <button type="button" className="btn btn-secondary w-full" disabled={busy} onClick={() => void startWork()}>{busy ? 'Starting…' : 'No additional products needed — start booked service'}</button>
+          </div>}
         </>}
 
         {awaitingCustomer && <div className="rounded-xl p-4" style={{ background: 'var(--primary-light)' }}><h2 className="font-bold" style={{ color: 'var(--text)' }}>Waiting for customer decision</h2><p className="text-sm mt-1" style={{ color: 'var(--text-3)' }}>Your diagnosis has been sent. The customer can accept or reject each recommendation from their notification.</p></div>}
@@ -281,6 +297,7 @@ export default function EmployeeVisitsPage() {
   const sortedVisits = [...listVisits].sort((a, b) => new Date(b.serviceDate).getTime() - new Date(a.serviceDate).getTime());
   return <div className="page-in p-4 sm:p-6 max-w-6xl mx-auto">
     <div className="flex flex-wrap items-end justify-between gap-3 mb-5"><div><h1 className="font-bold text-2xl" style={{ color: 'var(--text)' }}>{isHistory ? 'Visit history' : 'Today’s visits'}</h1><p className="text-sm mt-1" style={{ color: 'var(--text-3)' }}>{isHistory ? 'Completed visits assigned to you.' : 'Customers scheduled to visit your branch today.'}</p></div><button className="btn btn-secondary btn-sm" onClick={() => void refreshVisits()} disabled={loading}>Refresh visits</button></div>
+    {error && <div className="card mb-4 text-sm" role="status" style={{ color: 'var(--text-2)' }}>{error}</div>}
     {listError && <div className="card mb-4 text-sm" role="alert" style={{ color: 'var(--sos)' }}>{listError}</div>}
     {loading ? <div className="card text-sm" style={{ color: 'var(--text-3)' }}>Loading visits…</div>
       : sortedVisits.length === 0 ? <div className="card"><EmptyState icon="" title={isHistory ? 'No completed visits yet' : 'No visits scheduled for today'} desc={isHistory ? 'Completed visits assigned to you will appear here.' : 'Today’s customer visits will appear here.'} /></div>

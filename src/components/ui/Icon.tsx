@@ -1,4 +1,4 @@
-type IconName = 'home' | 'wrench' | 'car' | 'driver' | 'alert' | 'user' | 'sun' | 'moon' | 'calendar' | 'check' | 'search' | 'bell' | 'sparkles' | 'info' | 'history' | 'arrowLeft' | 'arrowRight' | 'menu' | 'close';
+type IconName = 'home' | 'wrench' | 'car' | 'driver' | 'alert' | 'user' | 'sun' | 'moon' | 'calendar' | 'check' | 'search' | 'bell' | 'sparkles' | 'info' | 'history' | 'arrowLeft' | 'arrowRight' | 'menu' | 'close' | 'building' | 'package' | 'chart';
 
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   const common = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true as const };
@@ -22,6 +22,9 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
     arrowRight: <><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></>,
     menu: <><path d="M4 6h16M4 12h16M4 18h16"/></>,
     close: <><path d="m6 6 12 12M18 6 6 18"/></>,
+    building: <><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 7h1m4 0h1M9 11h1m4 0h1M9 15h1m4 0h1M10 21v-3h4v3"/></>,
+    package: <><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="M3 8v9l9 5 9-5V8M12 13v9"/></>,
+    chart: <><path d="M4 20V10m5 10V4m5 16v-7m5 7V7"/></>,
   };
   return <svg {...common}>{paths[name]}</svg>;
 }

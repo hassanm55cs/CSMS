@@ -53,11 +53,11 @@ export default function AdminReportsPage() {
             <ResponsiveContainer width="100%" height={230}><AreaChart data={revenue}>
               <defs><linearGradient id="reportsRevenue" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="var(--primary)" stopOpacity={0.22}/><stop offset="95%" stopColor="var(--primary)" stopOpacity={0}/></linearGradient></defs>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--border)"/><XAxis dataKey="period" tick={{ fill: 'var(--text-3)', fontSize: 11 }}/><YAxis tick={{ fill: 'var(--text-3)', fontSize: 11 }}/><Tooltip {...tip}/>
-              <Area dataKey="rentals" name="Rentals" type="monotone" stroke="#607A61" fill="url(#reportsRevenue)"/><Area dataKey="services" name="Services" type="monotone" stroke="#84966D" fill="none"/>
+              <Area dataKey="rentals" name="Rentals" type="monotone" stroke="var(--primary-hover)" fill="url(#reportsRevenue)"/><Area dataKey="services" name="Services" type="monotone" stroke="var(--primary)" fill="none"/>
             </AreaChart></ResponsiveContainer>
           </div>
           <div className="card"><h2 className="font-bold text-sm mb-4" style={{ color: 'var(--text)' }}>Branch performance</h2>
-            <ResponsiveContainer width="100%" height={230}><BarChart data={branches} barGap={4}><CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false}/><XAxis dataKey="branchName" tick={{ fill: 'var(--text-3)', fontSize: 10 }}/><YAxis tick={{ fill: 'var(--text-3)', fontSize: 11 }}/><Tooltip {...tip}/><Legend/><Bar dataKey="services" fill="#607A61" name="Services"/><Bar dataKey="rentals" fill="#84966D" name="Rentals"/></BarChart></ResponsiveContainer>
+            <ResponsiveContainer width="100%" height={230}><BarChart data={branches} barGap={4}><CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false}/><XAxis dataKey="branchName" tick={{ fill: 'var(--text-3)', fontSize: 10 }}/><YAxis tick={{ fill: 'var(--text-3)', fontSize: 11 }}/><Tooltip {...tip}/><Legend wrapperStyle={{ color: 'var(--text-3)', fontSize: 12 }}/><Bar dataKey="services" fill="var(--primary)" name="Services"/><Bar dataKey="rentals" fill="var(--primary-hover)" name="Rentals"/></BarChart></ResponsiveContainer>
           </div>
         </div>
         <div className="card overflow-x-auto" style={{ padding: 0 }}><table><thead><tr><th>Branch</th><th>Services</th><th>Rentals</th><th>Emergencies</th><th>Revenue</th></tr></thead><tbody>{branches.map(branch => <tr key={branch.branchId}><td>{branch.branchName}</td><td>{branch.services}</td><td>{branch.rentals}</td><td>{branch.emergencies}</td><td>EGP {branch.revenue.toLocaleString()}</td></tr>)}</tbody></table></div>

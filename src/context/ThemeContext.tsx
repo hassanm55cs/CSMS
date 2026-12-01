@@ -84,6 +84,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLang] = useState<Lang>('en');
   const [palette, setPaletteState] = useState<PaletteId>(readStoredPalette);
   const themeTransitionTimer = useRef<number | undefined>(undefined);
+  const paletteTransitionTimer = useRef<number | undefined>(undefined);
 
   const toggleDark = () => {
     const root = document.documentElement;
@@ -94,7 +95,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       root.classList.remove('theme-transitioning');
       root.classList.remove('theme-transitioning-to-light');
       themeTransitionTimer.current = undefined;
-    }, 1080);
+    }, 1280);
     setDark(value => !value);
   };
 
@@ -122,7 +123,15 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         toggleLang: () => setLang(l => (l === 'en' ? 'ar' : 'en')),
         palette,
         setPalette: (next) => {
-          if (VALID_PALETTES.has(next)) setPaletteState(next);
+          if (!VALID_PALETTES.has(next) || next === palette) return;
+          const root = document.documentElement;
+          root.classList.add('palette-transitioning');
+          if (paletteTransitionTimer.current !== undefined) window.clearTimeout(paletteTransitionTimer.current);
+          paletteTransitionTimer.current = window.setTimeout(() => {
+            root.classList.remove('palette-transitioning');
+            paletteTransitionTimer.current = undefined;
+          }, 900);
+          setPaletteState(next);
         },
       }}
     >
