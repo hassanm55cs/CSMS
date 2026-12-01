@@ -21,4 +21,6 @@ public class UpdateEmergencyTruckDto
 
     [Range(1, int.MaxValue)]
     public int? DriverId { get; set; }
+
+    public bool ClearDriver { get; set; }
 }

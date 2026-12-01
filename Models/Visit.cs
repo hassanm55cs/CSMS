@@ -18,6 +18,8 @@ public partial class Visit
 
     public Status Status { get; set; }
 
+    public string? CancellationReason { get; set; }
+
     public virtual ServiceBranch Branch { get; set; } = null!;
 
     public virtual Car Car { get; set; } = null!;

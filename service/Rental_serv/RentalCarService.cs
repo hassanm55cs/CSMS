@@ -69,12 +69,14 @@ public class RentalCarService: IRentalCarService
                     car.Status == RentalCarStatus.Available &&
                     !car.RentedCarCustomers.Any(rental =>
                         !rental.IsCancelled &&
+                        rental.Status != RentedCarCustomerStatus.Completed &&
                         rental.RentStartDate <= to &&
                         rental.RentEndDate >= from))
                 : cars.Where(car =>
                     car.Status != RentalCarStatus.Available ||
                     car.RentedCarCustomers.Any(rental =>
                         !rental.IsCancelled &&
+                        rental.Status != RentedCarCustomerStatus.Completed &&
                         rental.RentStartDate <= to &&
                         rental.RentEndDate >= from));
         }
@@ -130,6 +132,7 @@ public class RentalCarService: IRentalCarService
             .Where(rental =>
                 rental.LicencsePlateRented == licencePlate &&
                 !rental.IsCancelled &&
+                rental.Status != RentedCarCustomerStatus.Completed &&
                 rental.RentEndDate >= today)
             .OrderBy(rental => rental.RentStartDate)
             .Select(rental => new RentalCarReservationViewModel
@@ -291,6 +294,7 @@ public class RentalCarService: IRentalCarService
             .Where(rental =>
                 plates.Contains(rental.LicencsePlateRented) &&
                 !rental.IsCancelled &&
+                rental.Status != RentedCarCustomerStatus.Completed &&
                 rental.RentStartDate <= to &&
                 rental.RentEndDate >= from)
             .Select(rental => rental.LicencsePlateRented)

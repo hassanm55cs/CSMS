@@ -39,6 +39,7 @@ public class EmergencyTrucksController : ControllerBase
             }),
             TruckCreateStatus.BranchNotFound => NotFound(new { Message = "Branch not found." }),
             TruckCreateStatus.DriverNotFound => NotFound(new { Message = "Driver not found." }),
+            TruckCreateStatus.DriverBranchMismatch => BadRequest(new { Message = "The assigned driver must belong to the truck's branch." }),
             _ => StatusCode(StatusCodes.Status500InternalServerError)
         };
     }
@@ -54,7 +55,8 @@ public class EmergencyTrucksController : ControllerBase
             dto.StartDate is null &&
             dto.ManufactureDate is null &&
             dto.BranchId is null &&
-            dto.DriverId is null)
+            dto.DriverId is null &&
+            !dto.ClearDriver)
         {
             return BadRequest(new { Message = "At least one truck field must be provided." });
         }
@@ -70,6 +72,7 @@ public class EmergencyTrucksController : ControllerBase
             }),
             TruckUpdateStatus.BranchNotFound => NotFound(new { Message = "Branch not found." }),
             TruckUpdateStatus.DriverNotFound => NotFound(new { Message = "Driver not found." }),
+            TruckUpdateStatus.DriverBranchMismatch => BadRequest(new { Message = "The assigned driver must belong to the truck's branch." }),
             TruckUpdateStatus.InUse => Conflict(new
             {
                 Message = "The truck is assigned to an active emergency request."

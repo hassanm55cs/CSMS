@@ -39,7 +39,7 @@ public class NotificationService
                 NotificationId = notification.NotificationId,
                 Message = notification.Message,
                 VisitId = notification.VisitId,
-                ConfirmationPending = notification.Visit.Status == Status.DiagnosesSentToCustomer,//we added it to make the fornt know if the client successfully confirmed the visit or not
+                ConfirmationPending = notification.Visit.Status == Status.DiagnosesSentToCustomer,
                 IsRead = notification.IsRead,
                 CreatedAt = notification.CreatedAt
             })

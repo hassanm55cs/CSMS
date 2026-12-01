@@ -13,6 +13,9 @@ namespace CSMS.service.Emergency_serv;
 
 public class EmergencyService:IEmergencyService
 {
+    private const double ArrivalRadiusKm = 0.1;
+    private static readonly TimeSpan MaxArrivalLocationAge = TimeSpan.FromSeconds(30);
+
     private readonly ApplicationDbContext _context;
     private readonly IHubContext<NotificationHub> _notificationHub;
 
@@ -233,6 +236,9 @@ public class EmergencyService:IEmergencyService
         request.StatusEmergency = StatusEmergency.assigned;
         request.UpdatedAt = DateTime.UtcNow;
         driver.IsAvailable = false;
+        // Do not expose coordinates saved from a previous shift as this job's live location.
+        driver.Latitude = null;
+        driver.Longitude = null;
         truck.IsAvailable = false;
 
         if (!await TrySaveAsync())
@@ -283,6 +289,8 @@ public class EmergencyService:IEmergencyService
         var request = await _context.EmergencyRequests
             .Include(item => item.Driver)
             .Include(item => item.Truck)
+            .Include(c=>c.CarLicencePlateNavigation)
+            .ThenInclude(m => m.Visits)
             .SingleOrDefaultAsync(item => item.EmergencyRequestId == emergencyRequestId);
         if (request is null)
         {
@@ -297,6 +305,24 @@ public class EmergencyService:IEmergencyService
         if (request.Driver is null || request.StatusEmergency.NextStatus() != target)
         {
             return new EmergencyResult(EmergencyResultStatus.InvalidTransition);
+        }
+
+        if (!isAdmin && target == StatusEmergency.arrived)
+        {
+            var locationIsRecent = DateTime.UtcNow - request.UpdatedAt <= MaxArrivalLocationAge;
+            var hasDriverLocation = GeoHelper.TryParse(request.Driver.Latitude, request.Driver.Longitude,
+                out var driverLatitude, out var driverLongitude);
+            if (!locationIsRecent || !hasDriverLocation)
+            {
+                return new EmergencyResult(EmergencyResultStatus.DriverLocationUnavailable);
+            }
+
+            if (!GeoHelper.TryParse(request.Latitude, request.Longitude,
+                    out var customerLatitude, out var customerLongitude) ||
+                GeoHelper.DistanceKm(driverLatitude, driverLongitude, customerLatitude, customerLongitude) > ArrivalRadiusKm)
+            {
+                return new EmergencyResult(EmergencyResultStatus.DriverNotAtCustomer);
+            }
         }
 
         request.StatusEmergency = target;
@@ -314,6 +340,10 @@ public class EmergencyService:IEmergencyService
             // chosen for this request (fall back to the driver's branch if none was set).
             // Visits are visible to the customer through their car ownership.
             var destinationBranchId = request.BranchId ?? request.Driver.BranchId;
+            if(request.CarLicencePlateNavigation.Visits.Any(v=>v.Status== Status.Entered && v.ServiceDate == DateOnly.FromDateTime(DateTime.UtcNow)))
+            {
+                return new EmergencyResult(EmergencyResultStatus.CarAlreadyInBranch);
+            }
             _context.Visits.Add(new Visit
             {
                 CarId = request.CarLicencePlate,
@@ -582,6 +612,9 @@ public class EmergencyService:IEmergencyService
             request.StatusEmergency = StatusEmergency.assigned;
             request.UpdatedAt = DateTime.UtcNow;
             driver.IsAvailable = false;
+            // Customer tracking should wait for a fresh GPS fix from this job.
+            driver.Latitude = null;
+            driver.Longitude = null;
             if (truck is not null)
             {
                 truck.IsAvailable = false;
@@ -605,6 +638,7 @@ public class EmergencyService:IEmergencyService
         {
             var customerUserId = await GetCustomerUserIdAsync(emergencyRequestId);
             await BroadcastEmergencyAsync("EmergencyRequestUpdated", result.Request, customerUserId, request.BranchId ?? driver.BranchId);
+            //here we send to the customer and the all drivers for that branch the requst will dissapers and will be only on the driver that accepted it
         }
 
         return result;
@@ -639,10 +673,10 @@ public class EmergencyService:IEmergencyService
         }
 
         return branches
-            .OrderBy(b => GeoHelper.DistanceKm(latitude, longitude, b.Latitude, b.Longitude))
+            .OrderBy(b => GeoHelper.DistanceKm(latitude, longitude, b.Latitude, b.Longitude))//here we take the diatnce and calculate the nearest branch and return the branch id
             .ThenBy(b => b.BranchId)
             .First()
-            .BranchId;
+            .BranchId;//sort and return the nearest branch id
     }
 
     private Task<string?> GetCustomerUserIdAsync(int emergencyRequestId)
@@ -662,9 +696,43 @@ public class EmergencyService:IEmergencyService
     {
         if (!string.IsNullOrWhiteSpace(customerUserId))
         {
-            await _notificationHub.Clients
-                .Group(NotificationHub.GroupName(customerUserId))
-                .SendAsync(eventName, payload);
+            var customerGroup = _notificationHub.Clients.Group(NotificationHub.GroupName(customerUserId));
+            await customerGroup.SendAsync(eventName, payload);//this is for the map in the customer app to update the status of the emergency request and also for the driver to update the status of the emergency request
+
+            // Driver/job status changes should notify the customer; GPS pings use a
+            // separate direct event and therefore never create notification noise.
+            if (eventName == "EmergencyRequestUpdated")// this is for the bell in the customer app 
+            {
+                var message = GetCustomerStatusMessage(payload.Status);
+                var customerId = await _context.Customers
+                    .Where(customer => customer.UserId == customerUserId)
+                    .Select(customer => (int?)customer.CustomerId)
+                    .FirstOrDefaultAsync();
+                EmergencyNotification? notification = null;
+                if (customerId.HasValue)
+                {
+                    notification = new EmergencyNotification
+                    {
+                        CustomerId = customerId.Value,
+                        EmergencyRequestId = payload.EmergencyRequestId,
+                        Status = payload.Status,
+                        Message = message,
+                        CreatedAt = DateTime.UtcNow
+                    };
+                    _context.EmergencyNotifications.Add(notification);
+                    await _context.SaveChangesAsync();
+                }
+
+                await customerGroup.SendAsync("EmergencyStatusChanged", new
+                {
+                    emergencyNotificationId = notification?.EmergencyNotificationId,
+                    emergencyRequestId = payload.EmergencyRequestId,
+                    status = payload.Status,
+                    message,
+                    createdAt = notification?.CreatedAt ?? payload.UpdatedAt,
+                    isRead = false
+                });
+            }
         }
 
         if (branchId.HasValue)
@@ -674,6 +742,16 @@ public class EmergencyService:IEmergencyService
                 .SendAsync(eventName, payload);
         }
     }
+
+    private static string GetCustomerStatusMessage(string status) => status.ToLowerInvariant() switch
+    {
+        "assigned" or "confirmed" => "A driver has accepted your emergency request.",
+        "ontheway" => "Your driver is on the way to your location.",
+        "arrived" => "Your driver has arrived at your location.",
+        "completed" => "Your emergency assistance is complete.",
+        "cancelled" => "Your emergency request was cancelled.",
+        _ => $"Your emergency request is now {status}."
+    };
 
     public static IQueryable<EmergencyRequest> ApplyFilters(
         IQueryable<EmergencyRequest> requests,
@@ -894,7 +972,10 @@ public enum EmergencyResultStatus
     BranchMismatch,
     NotAssignable,
     AlreadyClosed,
-    Conflict
+    DriverLocationUnavailable,
+    DriverNotAtCustomer,
+    Conflict,
+    CarAlreadyInBranch
 }
 
 public record EmergencyResult(

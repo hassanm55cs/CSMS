@@ -30,7 +30,7 @@ public class RentalService:IRentalService
         var end = dto.RentEndDate!.Value;
         var today = RentalStatusHelper.Today();
 
-        if (start < today || end < start)
+        if (start < today || end <= start)
         {
             return new RentalCreateResult(RentalCreateStatus.InvalidDates, null);
         }
@@ -74,6 +74,7 @@ public class RentalService:IRentalService
             var customerHasActiveRental = await _context.RentedCarCustomers.AnyAsync(rental =>
                 rental.CustomerId == customer.CustomerId &&
                 !rental.IsCancelled &&
+                rental.Status != RentedCarCustomerStatus.Completed &&
                 rental.RentEndDate >= today);
             if (customerHasActiveRental)
             {
@@ -83,6 +84,7 @@ public class RentalService:IRentalService
             var overlaps = await _context.RentedCarCustomers.AnyAsync(rental =>
                 rental.LicencsePlateRented == car.LicencePlate &&
                 !rental.IsCancelled &&
+                rental.Status != RentedCarCustomerStatus.Completed &&
                 rental.RentStartDate <= end &&
                 rental.RentEndDate >= start);
             if (overlaps)
@@ -90,7 +92,7 @@ public class RentalService:IRentalService
                 return new RentalCreateResult(RentalCreateStatus.Overlap, null);
             }
 
-            // Both the start and end day are counted (same-day rental = 1 day).
+            // Pickup and return dates are both billed; return must be at least the next day.
             var days = end.DayNumber - start.DayNumber + 1;
 
             rental = new RentedCarCustomer
@@ -144,11 +146,11 @@ public class RentalService:IRentalService
             rentals = query.Status.Value switch
             {
                 RentalStatus.Upcoming => rentals.Where(rental =>
-                    !rental.IsCancelled && rental.RentStartDate > today),
+                    !rental.IsCancelled && rental.Status != RentedCarCustomerStatus.Completed && rental.RentStartDate > today),
                 RentalStatus.Active => rentals.Where(rental =>
-                    !rental.IsCancelled && rental.RentStartDate <= today && rental.RentEndDate >= today),
+                    !rental.IsCancelled && rental.Status != RentedCarCustomerStatus.Completed && rental.RentStartDate <= today && rental.RentEndDate >= today),
                 RentalStatus.Completed => rentals.Where(rental =>
-                    !rental.IsCancelled && rental.RentEndDate < today),
+                    !rental.IsCancelled && (rental.Status == RentedCarCustomerStatus.Completed || rental.RentEndDate < today)),
                 _ => rentals.Where(rental => rental.IsCancelled)
             };
         }
@@ -291,7 +293,11 @@ public class RentalService:IRentalService
     private static RentalViewModel ToViewModel(RentedCarCustomer rental, CarsForRent car, DateOnly today)
     {
         var status = RentalStatusHelper.Resolve(
-            rental.IsCancelled, rental.RentStartDate, rental.RentEndDate, today);
+            rental.IsCancelled,
+            rental.RentStartDate,
+            rental.RentEndDate,
+            today,
+            rental.Status == RentedCarCustomerStatus.Completed);
 
         return new RentalViewModel
         {

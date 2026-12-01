@@ -12,6 +12,9 @@ public class RentalListQueryDto
 
     public DateOnly? ToDate { get; set; }
 
+    [MaxLength(120)]
+    public string? Search { get; set; }
+
     [Range(1, 1000000)]
     public int Page { get; set; } = 1;
 

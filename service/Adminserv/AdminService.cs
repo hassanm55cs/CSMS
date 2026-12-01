@@ -5,6 +5,7 @@ using CSMS.Dto.Common;
 using CSMS.Dto.DriversDto;
 using CSMS.Enums;
 using CSMS.Helper;
+using CSMS.Models;
 using CSMS.service.Emergency_serv;
 using CSMS.ViewModel;
 using Microsoft.EntityFrameworkCore;
@@ -174,7 +175,10 @@ namespace CSMS.service.Adminserv
 
             var reservations = await _context.RentedCarCustomers
                 .AsNoTracking()
-                .Where(rental => !rental.IsCancelled && rental.RentEndDate >= today)
+                .Where(rental =>
+                    !rental.IsCancelled &&
+                    rental.Status != RentedCarCustomerStatus.Completed &&
+                    rental.RentEndDate >= today)
                 .Select(rental => new
                 {
                     rental.LicencsePlateRented,
@@ -265,6 +269,203 @@ namespace CSMS.service.Adminserv
                 })
                 .ToList();
         }
+        public async Task<PagedViewModel<AdminRentalListItemViewModel>> GetRentalsAsync(RentalListQueryDto query)
+        {
+            var today = RentalStatusHelper.Today();
+            var rentals = _context.RentedCarCustomers
+                .AsNoTracking()
+                .AsQueryable();
+
+            if (query.Status.HasValue)
+            {
+                rentals = query.Status.Value switch
+                {
+                    RentalStatus.Upcoming => rentals.Where(rental =>
+                        !rental.IsCancelled && rental.Status != RentedCarCustomerStatus.Completed && rental.RentStartDate > today),
+                    RentalStatus.Active => rentals.Where(rental =>
+                        !rental.IsCancelled && rental.Status != RentedCarCustomerStatus.Completed &&
+                        rental.RentStartDate <= today && rental.RentEndDate >= today),
+                    RentalStatus.Completed => rentals.Where(rental =>
+                        !rental.IsCancelled &&
+                        (rental.Status == RentedCarCustomerStatus.Completed || rental.RentEndDate < today)),
+                    _ => rentals.Where(rental => rental.IsCancelled)
+                };
+            }
+
+            if (query.FromDate.HasValue)
+            {
+                var fromDate = query.FromDate.Value;
+                rentals = rentals.Where(rental => rental.RentEndDate >= fromDate);
+            }
+
+            if (query.ToDate.HasValue)
+            {
+                var toDate = query.ToDate.Value;
+                rentals = rentals.Where(rental => rental.RentStartDate <= toDate);
+            }
+
+            var search = query.Search?.Trim();
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var hasRentalId = int.TryParse(search, out var rentalId);
+                rentals = rentals.Where(rental =>
+                    rental.LicencsePlateRented.Contains(search) ||
+                    rental.Customer.FullName.Contains(search) ||
+                    rental.Customer.Email.Contains(search) ||
+                    rental.Customer.Phone.Contains(search) ||
+                    rental.LicencsePlateRentedNavigation.CarCompany.Contains(search) ||
+                    rental.LicencsePlateRentedNavigation.Model.Contains(search) ||
+                    (hasRentalId && rental.RentedCarCustomerId == rentalId));
+            }
+
+            var totalCount = await rentals.CountAsync();
+            var rows = await rentals
+                .OrderByDescending(rental => rental.CreatedAt)
+                .ThenByDescending(rental => rental.RentedCarCustomerId)
+                .Skip((query.Page - 1) * query.PageSize)
+                .Take(query.PageSize)
+                .Select(rental => new
+                {
+                    Rental = rental,
+                    Car = rental.LicencsePlateRentedNavigation,
+                    Customer = rental.Customer
+                })
+                .ToListAsync();
+
+            return new PagedViewModel<AdminRentalListItemViewModel>
+            {
+                Page = query.Page,
+                PageSize = query.PageSize,
+                TotalCount = totalCount,
+                Data = rows.Select(row => ToAdminRentalViewModel(row.Rental, row.Car, row.Customer, today)).ToList()
+            };
+        }
+
+        public async Task<AdminRentalActionResult> EndRentalAsync(int rentalId)
+        {
+            var rental = await _context.RentedCarCustomers
+                .Include(item => item.LicencsePlateRentedNavigation)
+                .Include(item => item.Customer)
+                .SingleOrDefaultAsync(item => item.RentedCarCustomerId == rentalId);
+            if (rental is null)
+            {
+                return new AdminRentalActionResult(AdminRentalActionStatus.NotFound);
+            }
+
+            var today = RentalStatusHelper.Today();
+            var currentStatus = RentalStatusHelper.Resolve(
+                rental.IsCancelled, rental.RentStartDate, rental.RentEndDate, today,
+                rental.Status == RentedCarCustomerStatus.Completed);
+            if (currentStatus == RentalStatus.Cancelled)
+            {
+                return new AdminRentalActionResult(AdminRentalActionStatus.AlreadyCancelled);
+            }
+            if (currentStatus == RentalStatus.Completed)
+            {
+                return new AdminRentalActionResult(AdminRentalActionStatus.AlreadyCompleted);
+            }
+            if (currentStatus != RentalStatus.Active)
+            {
+                return new AdminRentalActionResult(AdminRentalActionStatus.NotActive);
+            }
+
+            var originalDays = Math.Max(1, rental.NoOfDaysForRent);
+            var bookedDailyRate = rental.PriceForRent / originalDays;
+            var usedDays = Math.Max(1, today.DayNumber - rental.RentStartDate.DayNumber + 1);
+            rental.RentEndDate = today;
+            rental.NoOfDaysForRent = usedDays;
+            rental.PriceForRent = Math.Round(bookedDailyRate * usedDays, 2);
+            rental.Status = RentedCarCustomerStatus.Completed;
+            rental.LicencsePlateRentedNavigation.Status = RentalCarStatus.Available;
+
+            await _context.SaveChangesAsync();
+            return new AdminRentalActionResult(
+                AdminRentalActionStatus.Success,
+                ToAdminRentalViewModel(rental, rental.LicencsePlateRentedNavigation, rental.Customer, today));
+        }
+
+        public async Task<AdminRentalActionResult> CancelRentalAsync(int rentalId, string? reason)
+        {
+            var rental = await _context.RentedCarCustomers
+                .Include(item => item.LicencsePlateRentedNavigation)
+                .Include(item => item.Customer)
+                .SingleOrDefaultAsync(item => item.RentedCarCustomerId == rentalId);
+            if (rental is null)
+            {
+                return new AdminRentalActionResult(AdminRentalActionStatus.NotFound);
+            }
+            if (rental.IsCancelled)
+            {
+                return new AdminRentalActionResult(AdminRentalActionStatus.AlreadyCancelled);
+            }
+
+            var today = RentalStatusHelper.Today();
+            var currentStatus = RentalStatusHelper.Resolve(
+                rental.IsCancelled, rental.RentStartDate, rental.RentEndDate, today,
+                rental.Status == RentedCarCustomerStatus.Completed);
+            if (currentStatus != RentalStatus.Upcoming)
+            {
+                return new AdminRentalActionResult(
+                    currentStatus == RentalStatus.Completed
+                        ? AdminRentalActionStatus.AlreadyCompleted
+                        : AdminRentalActionStatus.NotCancellable);
+            }
+
+            const int freeCancellationDaysBeforeStart = 2;
+            var daysUntilStart = rental.RentStartDate.DayNumber - today.DayNumber;
+            var bookedDailyRate = rental.PriceForRent / Math.Max(1, rental.NoOfDaysForRent);
+            rental.IsCancelled = true;
+            rental.Status = RentedCarCustomerStatus.Completed;
+            rental.CancelledAt = DateTime.UtcNow;
+            rental.CancellationReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+            rental.CancellationFee = daysUntilStart < freeCancellationDaysBeforeStart
+                ? Math.Round(bookedDailyRate, 2)
+                : 0;
+            rental.LicencsePlateRentedNavigation.Status = RentalCarStatus.Available;
+
+            await _context.SaveChangesAsync();
+            return new AdminRentalActionResult(
+                AdminRentalActionStatus.Success,
+                ToAdminRentalViewModel(rental, rental.LicencsePlateRentedNavigation, rental.Customer, today));
+        }
+
+        private static AdminRentalListItemViewModel ToAdminRentalViewModel(
+            RentedCarCustomer rental,
+            CarsForRent car,
+            Customer customer,
+            DateOnly today)
+        {
+            var days = Math.Max(1, rental.NoOfDaysForRent);
+            var status = RentalStatusHelper.Resolve(
+                rental.IsCancelled, rental.RentStartDate, rental.RentEndDate, today,
+                rental.Status == RentedCarCustomerStatus.Completed);
+
+            return new AdminRentalListItemViewModel
+            {
+                RentedCarCustomerId = rental.RentedCarCustomerId,
+                LicencePlate = car.LicencePlate,
+                CarCompany = car.CarCompany,
+                Model = car.Model,
+                RentStartDate = rental.RentStartDate,
+                RentEndDate = rental.RentEndDate,
+                NoOfDays = rental.NoOfDaysForRent,
+                PriceForRent = rental.PriceForRent,
+                PricePerDay = Math.Round(rental.PriceForRent / days, 2),
+                Status = status.ToString(),
+                CreatedAt = rental.CreatedAt,
+                CancelledAt = rental.CancelledAt,
+                CancellationReason = rental.CancellationReason,
+                CancellationFee = rental.CancellationFee,
+                Customer = new CustomerSummaryViewModel
+                {
+                    CustomerId = customer.CustomerId,
+                    FullName = customer.FullName,
+                    Email = customer.Email,
+                    Phone = customer.Phone
+                }
+            };
+        }
+
         public async Task<EmergencyRequestViewModel?> GetRequestsDetailsAsync(int emergencyId)
         {
             var requests = await _context.EmergencyRequests

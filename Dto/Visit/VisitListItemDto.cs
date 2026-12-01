@@ -14,6 +14,7 @@ namespace CSMS.Dto.Visit
 
         /// <summary>API-friendly status string.</summary>
         public string Status { get; set; } = null!;
+        public string? CancellationReason { get; set; }
 
         public int? EmployeeId { get; set; }
         public string EmployeeName { get; set; } = null!;

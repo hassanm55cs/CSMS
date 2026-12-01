@@ -57,7 +57,7 @@ namespace CSMS.service.Visits
         /// Throws <see cref="InvalidOperationException"/> if the employee does not belong to the
         /// same branch as the visit.
         /// </summary>
-        Task<VisitListItemDto?> AssignEmployeeAsync(string employeeUserId, int visitId);
+        Task<VisitAssignmentResult> AssignEmployeeAsync(string employeeUserId, int visitId);
 
         /// <summary>
         /// Updates the status of a visit.
@@ -116,4 +116,11 @@ namespace CSMS.service.Visits
         public string Status { get; set; } = null!;
         public int FinalKm { get; set; }
     }
+}
+
+namespace CSMS.service.Visits
+{
+    public enum VisitAssignmentOutcome { Assigned, NotFound, AlreadyClaimed }
+
+    public sealed record VisitAssignmentResult(VisitAssignmentOutcome Outcome, VisitListItemDto? Visit = null);
 }

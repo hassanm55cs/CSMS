@@ -46,6 +46,10 @@ public static class EmergencyResultExtensions
                 new { Message = "This request is already completed or cancelled." }),
             EmergencyResultStatus.DriverUnavailable => controller.Conflict(
                 new { Message = "The driver is not available." }),
+            EmergencyResultStatus.DriverLocationUnavailable => controller.Conflict(
+                new { Message = "A recent GPS location is required before marking the driver arrived. Keep location sharing enabled and try again." }),
+            EmergencyResultStatus.DriverNotAtCustomer => controller.Conflict(
+                new { Message = "The driver must be within 100 meters of the customer's location before marking the request arrived." }),
             EmergencyResultStatus.TruckUnavailable => controller.Conflict(
                 new { Message = "The truck is not available." }),
             EmergencyResultStatus.Conflict => controller.Conflict(

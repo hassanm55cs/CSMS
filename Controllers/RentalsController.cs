@@ -37,7 +37,7 @@ public class RentalsController : ControllerBase
                 result.Rental),
             RentalCreateStatus.InvalidDates => BadRequest(new
             {
-                Message = "RentStartDate must not be in the past and RentEndDate must not be before RentStartDate."
+                Message = "RentStartDate must not be in the past and RentEndDate must be at least one day after RentStartDate."
             }),
             RentalCreateStatus.CustomerNotFound => NotFound(new { Message = "Customer profile not found." }),
             RentalCreateStatus.CarNotFound => NotFound(new { Message = "Rental car not found." }),
@@ -55,7 +55,7 @@ public class RentalsController : ControllerBase
             }),
             RentalCreateStatus.CustomerHasaRentedCar => Conflict(new
             {
-                Message = "the customer has already rentead a vechile"
+                Message = "You already have an upcoming or active rental. Complete or cancel it before reserving another car."
             }),
             _ => StatusCode(StatusCodes.Status500InternalServerError)
         };

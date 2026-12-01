@@ -37,3 +37,10 @@ public class RentalDetailsViewModel : RentalViewModel
     // Only filled for employees and admins.
     public CustomerSummaryViewModel? Customer { get; set; }
 }
+
+public class AdminRentalListItemViewModel : RentalViewModel
+{
+    public double PricePerDay { get; set; }
+
+    public CustomerSummaryViewModel Customer { get; set; } = null!;
+}

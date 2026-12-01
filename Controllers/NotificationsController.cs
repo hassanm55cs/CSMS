@@ -12,10 +12,14 @@ namespace CSMS.Controllers;
 public class NotificationsController : ControllerBase
 {
     private readonly NotificationService _notificationService;
+    private readonly EmergencyNotificationService _emergencyNotificationService;
 
-    public NotificationsController(NotificationService notificationService)
+    public NotificationsController(
+        NotificationService notificationService,
+        EmergencyNotificationService emergencyNotificationService)
     {
         _notificationService = notificationService;
+        _emergencyNotificationService = emergencyNotificationService;
     }
 
     [HttpGet]
@@ -54,6 +58,36 @@ public class NotificationsController : ControllerBase
         }
 
         var updatedCount = await _notificationService.MarkAllAsReadAsync(userId);
+        return Ok(new { UpdatedCount = updatedCount });
+    }
+
+    [HttpGet("emergency")]
+    [Authorize(Roles = "customer")]
+    public async Task<IActionResult> GetEmergencyNotifications([FromQuery] NotificationListQueryDto query)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userId is null) return Unauthorized();
+        return Ok(await _emergencyNotificationService.GetNotificationsAsync(userId, query));
+    }
+
+    [HttpPut("emergency/{notificationId:int}/read")]
+    [Authorize(Roles = "customer")]
+    public async Task<IActionResult> MarkEmergencyAsRead(int notificationId)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userId is null) return Unauthorized();
+        return await _emergencyNotificationService.MarkAsReadAsync(userId, notificationId)
+            ? NoContent()
+            : NotFound();
+    }
+
+    [HttpPut("emergency/read-all")]
+    [Authorize(Roles = "customer")]
+    public async Task<IActionResult> MarkAllEmergencyAsRead()
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userId is null) return Unauthorized();
+        var updatedCount = await _emergencyNotificationService.MarkAllAsReadAsync(userId);
         return Ok(new { UpdatedCount = updatedCount });
     }
 }

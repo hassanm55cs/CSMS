@@ -67,10 +67,12 @@ namespace CSMS.Controllers
             try
             {
                 var result = await _visitService.AssignEmployeeAsync(Owner, visitId);
-                if (result is null)
+                if (result.Outcome == VisitAssignmentOutcome.NotFound)
                     return NotFound(new { message = $"Visit with id {visitId} was not found." });
+                if (result.Outcome == VisitAssignmentOutcome.AlreadyClaimed)
+                    return Conflict(new { message = "This visit has already been claimed or is no longer available." });
 
-                return Ok(result);
+                return Ok(result.Visit);
             }
             catch (InvalidOperationException ex)
             {

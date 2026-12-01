@@ -53,10 +53,21 @@ namespace CSMS.service.Visits
             if (productIds.Distinct().Count() != productIds.Count)
                 throw new InvalidOperationException("Duplicate service products are not allowed.");
 
-            // 3. Service date must not be in the past
-            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            // 3. Enforce branch opening days and same-day closing cutoff on the server.
+            var branch = await _context.ServiceBranches
+                .AsNoTracking()
+                .FirstOrDefaultAsync(b => b.BranchId == dto.BranchId);
+            if (branch is null)
+                throw new InvalidOperationException("The selected service branch was not found.");
+
+            var cairoNow = CairoNow();
+            var today = DateOnly.FromDateTime(cairoNow);
             if (dto.ServiceDate < today)
                 throw new InvalidOperationException("Service date must not be in the past.");
+            if (dto.ServiceDate.DayOfWeek is DayOfWeek.Friday or DayOfWeek.Saturday)
+                throw new InvalidOperationException("The branch is closed on Fridays and Saturdays. Choose the next available day.");
+            if (dto.ServiceDate == today && TimeOnly.FromDateTime(cairoNow) >= branch.CloseTime)
+                throw new InvalidOperationException("This branch is closed for new bookings today. Choose the next available day.");
 
             await using var transaction = _context.Database.IsRelational()
                 ? await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable)
@@ -110,6 +121,13 @@ namespace CSMS.service.Visits
                 ServiceDate      = visit.ServiceDate,
                 Status           = VisitStatusHelper.ToApiString(visit.Status),
             };
+        }
+
+        private static DateTime CairoNow()
+        {
+            var zoneId = OperatingSystem.IsWindows() ? "Egypt Standard Time" : "Africa/Cairo";
+            var cairo = TimeZoneInfo.FindSystemTimeZoneById(zoneId);
+            return TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, cairo);
         }
 
         /// <inheritdoc/>
@@ -250,6 +268,28 @@ namespace CSMS.service.Visits
 
             if (emp is null) return null;
 
+            // Show employee visit queues only while the employee's assigned branch is open.
+            var branch = await _context.ServiceBranches
+                .AsNoTracking()
+                .FirstOrDefaultAsync(b => b.BranchId == emp.BranchId);
+            var cairoNow = CairoNow();
+            var currentTime = TimeOnly.FromDateTime(cairoNow);
+            var branchIsOpen = branch is not null
+                && cairoNow.DayOfWeek is not (DayOfWeek.Friday or DayOfWeek.Saturday)
+                && currentTime >= branch.OpenTime
+                && currentTime < branch.CloseTime;
+
+            if (!branchIsOpen)
+            {
+                return new PagedResult<VisitListItemDto>
+                {
+                    Page = page,
+                    PageSize = pageSize,
+                    TotalCount = 0,
+                    Data = [],
+                };
+            }
+
             if (!string.IsNullOrWhiteSpace(employeeUserId))
                 query = query.Where(v =>
                     (v.BranchId == emp.BranchId && v.EmployeeId == null &&
@@ -288,18 +328,8 @@ namespace CSMS.service.Visits
         }
 
         /// <inheritdoc/>
-        public async Task<VisitListItemDto?> AssignEmployeeAsync(string employeeUserId, int visitId)
+        public async Task<VisitAssignmentResult> AssignEmployeeAsync(string employeeUserId, int visitId)
         {
-            var visit = await _context.Visits
-                .Include(v => v.Car)
-                    .ThenInclude(c => c.Customer)
-                .Include(v => v.Branch)
-                .Include(v => v.Employee)
-                .Include(v => v.Services)
-                .FirstOrDefaultAsync(v => v.VisitId == visitId);
-
-            if (visit is null) return null;
-
             var employee = await _context.Employees
                 .AsNoTracking()
                 .FirstOrDefaultAsync(e => e.UserId == employeeUserId);
@@ -307,20 +337,51 @@ namespace CSMS.service.Visits
             if (employee is null)
                 throw new InvalidOperationException($"Employee with id {employeeUserId} was not found.");
 
-            if (employee.BranchId != visit.BranchId)
-                throw new InvalidOperationException(
-                    $"Employee {employeeUserId} belongs to branch {employee.BranchId}, " +
-                    $"not the visit's branch {visit.BranchId}.");
+            // Make claim retries by the employee who already owns the visit idempotent.
+            var alreadyOwnedVisit = await _context.Visits
+                .Include(v => v.Car).ThenInclude(c => c.Customer)
+                .Include(v => v.Branch)
+                .Include(v => v.Employee)
+                .Include(v => v.Services)
+                .FirstOrDefaultAsync(v => v.VisitId == visitId && v.EmployeeId == employee.EmployeeId);
+            if (alreadyOwnedVisit is not null)
+                return new VisitAssignmentResult(VisitAssignmentOutcome.Assigned, MapToListItem(alreadyOwnedVisit));
 
-            visit.EmployeeId = employee.EmployeeId;
-            visit.Status = Status.UnderDIagnosis;
-            await _context.SaveChangesAsync();
-            await NotifyVisitStatusChangedAsync(visit.Car?.Customer?.UserId, visit.VisitId, visit.Status);
+            var claimed = await _context.Visits
+                .Where(v => v.VisitId == visitId &&
+                    v.EmployeeId == null &&
+                    v.BranchId == employee.BranchId &&
+                    v.Status != Status.Completed &&
+                    v.Status != Status.Cancelled)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(v => v.EmployeeId, employee.EmployeeId)
+                    .SetProperty(v => v.Status, Status.UnderDIagnosis));//here if two requests come at the same time only one will succeed and the other will get 0 rows affected, so we can check if claimed == 0 to know if it was already claimed or not found
+            //they make a lock for the row and only one will succeed, the other will get 0 rows affected, so we can check if claimed == 0 to know if it was already claimed or not found
+            if (claimed == 0)
+            {
+                // Another request may have won while this request was waiting on the row.
+                // If that winner was this same employee, return success for the retry.
+                var currentVisit = await _context.Visits
+                    .Include(v => v.Car).ThenInclude(c => c.Customer)
+                    .Include(v => v.Branch)
+                    .Include(v => v.Employee)
+                    .Include(v => v.Services)
+                    .FirstOrDefaultAsync(v => v.VisitId == visitId);
+                if (currentVisit is null)
+                    return new VisitAssignmentResult(VisitAssignmentOutcome.NotFound);
+                if (currentVisit.EmployeeId == employee.EmployeeId)
+                    return new VisitAssignmentResult(VisitAssignmentOutcome.Assigned, MapToListItem(currentVisit));
 
-            // Reload the navigation property for the response
-            await _context.Entry(visit).Reference(v => v.Employee).LoadAsync();
+                return new VisitAssignmentResult(VisitAssignmentOutcome.AlreadyClaimed);
+            }
 
-            return MapToListItem(visit);
+            var visit = await _context.Visits
+                .Include(v => v.Car).ThenInclude(c => c.Customer)
+                .Include(v => v.Branch)
+                .Include(v => v.Employee)
+                .Include(v => v.Services)
+                .FirstAsync(v => v.VisitId == visitId);
+            return new VisitAssignmentResult(VisitAssignmentOutcome.Assigned, MapToListItem(visit));
         }
 
         /// <inheritdoc/>
@@ -741,6 +802,7 @@ namespace CSMS.service.Visits
             BranchName       = v.Branch?.BranchName ?? string.Empty,
             ServiceDate      = v.ServiceDate,
             Status           = VisitStatusHelper.ToApiString(v.Status),
+            CancellationReason = v.CancellationReason,
             EmployeeId       = v.EmployeeId,
             EmployeeName     = v.Employee?.FullName ?? string.Empty,
             ServiceCount     = v.Services?.Count ?? 0,

@@ -211,6 +211,13 @@ public class DriverService:IDriverService
         if (activeRequest is not null &&
             !string.IsNullOrWhiteSpace(activeRequest.CarLicencePlateNavigation.Customer.UserId))
         {
+            var locationUpdatedAt = DateTime.UtcNow;
+            await _context.EmergencyRequests
+                .Where(request => request.EmergencyRequestId == activeRequest.EmergencyRequestId)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(request => request.UpdatedAt, locationUpdatedAt));
+            activeRequest.UpdatedAt = locationUpdatedAt;
+
             await _notificationHub.Clients
                 .Group(NotificationHub.GroupName(activeRequest.CarLicencePlateNavigation.Customer.UserId))
                 .SendAsync("EmergencyRequestUpdated", EmergencyService.ToViewModel(activeRequest));

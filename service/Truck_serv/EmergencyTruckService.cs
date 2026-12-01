@@ -18,7 +18,9 @@ public class EmergencyTruckService: IEmergencyTruckService
 
     public async Task<IReadOnlyList<EmergencyTruckViewModel>> GetTrucksAsync(EmergencyTruckQueryDto query)
     {
-        var trucks = _context.EmergencyTrucks.AsNoTracking();
+        IQueryable<EmergencyTruck> trucks = _context.EmergencyTrucks
+            .AsNoTracking()
+            .Include(truck => truck.Driver);
 
         if (query.BranchId.HasValue)
         {
@@ -52,9 +54,16 @@ public class EmergencyTruckService: IEmergencyTruckService
         var driverId = dto.DriverId;
         if (driverId != null)
         {
-            if (!await _context.Drivers.AnyAsync(driver => driver.DriverId == driverId))
+            var driver = await _context.Drivers
+                .AsNoTracking()
+                .SingleOrDefaultAsync(item => item.DriverId == driverId);
+            if (driver is null)
             {
                 return new TruckCreateResult(TruckCreateStatus.DriverNotFound, null);
+            }
+            if (driver.BranchId != branchId)
+            {
+                return new TruckCreateResult(TruckCreateStatus.DriverBranchMismatch, null);
             }
         }
 
@@ -102,10 +111,21 @@ public class EmergencyTruckService: IEmergencyTruckService
             return new TruckUpdateResult(TruckUpdateStatus.BranchNotFound, null);
         }
 
-        if (dto.DriverId.HasValue &&
-            !await _context.Drivers.AnyAsync(driver => driver.DriverId == dto.DriverId.Value))
+        var branchId = dto.BranchId ?? truck.BranchId;
+        var driverId = dto.ClearDriver ? null : dto.DriverId ?? truck.DriverId;
+        if (driverId.HasValue)
         {
-            return new TruckUpdateResult(TruckUpdateStatus.DriverNotFound, null);
+            var driver = await _context.Drivers
+                .AsNoTracking()
+                .SingleOrDefaultAsync(item => item.DriverId == driverId.Value);
+            if (driver is null)
+            {
+                return new TruckUpdateResult(TruckUpdateStatus.DriverNotFound, null);
+            }
+            if (driver.BranchId != branchId)
+            {
+                return new TruckUpdateResult(TruckUpdateStatus.DriverBranchMismatch, null);
+            }
         }
 
         // Marking a truck free while it is on a job would let it be double-booked.
@@ -126,8 +146,8 @@ public class EmergencyTruckService: IEmergencyTruckService
         truck.IsAvailable = dto.IsAvailable ?? truck.IsAvailable;
         truck.StartDate = dto.StartDate ?? truck.StartDate;
         truck.ManufactuareDate = dto.ManufactureDate ?? truck.ManufactuareDate;
-        truck.BranchId = dto.BranchId ?? truck.BranchId;
-        truck.DriverId = dto.DriverId ?? truck.DriverId;
+        truck.BranchId = branchId;
+        truck.DriverId = driverId;
 
         await _context.SaveChangesAsync();
         return new TruckUpdateResult(TruckUpdateStatus.Updated, ToViewModel(truck));
@@ -173,7 +193,9 @@ public class EmergencyTruckService: IEmergencyTruckService
             StartDate = truck.StartDate,
             ManufactureDate = truck.ManufactuareDate,
             BranchId = truck.BranchId,
-            DriverId = truck.DriverId
+            DriverId = truck.DriverId,
+            DriverName = truck.Driver?.FullName,
+            DriverEmail = truck.Driver?.Email
         };
     }
 }
@@ -184,7 +206,8 @@ public enum TruckCreateStatus
     LicencePlateAlreadyExists,
     InvalidManufactureDate,
     BranchNotFound,
-    DriverNotFound
+    DriverNotFound,
+    DriverBranchMismatch
 }
 
 public record TruckCreateResult(TruckCreateStatus Status, EmergencyTruckViewModel? Truck);
@@ -196,6 +219,7 @@ public enum TruckUpdateStatus
     InvalidManufactureDate,
     BranchNotFound,
     DriverNotFound,
+    DriverBranchMismatch,
     InUse
 }
 

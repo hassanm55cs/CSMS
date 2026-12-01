@@ -31,6 +31,8 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
     public virtual DbSet<EmergencyRequest> EmergencyRequests { get; set; }
 
+    public virtual DbSet<EmergencyNotification> EmergencyNotifications { get; set; }
+
     public virtual DbSet<EmergencyTruck> EmergencyTrucks { get; set; }
 
     public virtual DbSet<Employee> Employees { get; set; }
@@ -366,6 +368,7 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
             entity.Property(e => e.CarId).HasMaxLength(6);
             entity.Property(e => e.ServiceDate).HasColumnName("Service_Date");
+            entity.Property(e => e.CancellationReason).HasMaxLength(500);
 
             entity.HasOne(d => d.Branch).WithMany(p => p.Visits)
                 .HasForeignKey(d => d.BranchId)
@@ -399,6 +402,26 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             e.HasOne(n => n.Visit)
                 .WithMany(v => v.Notifications)
                 .HasForeignKey(n => n.VisitId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<EmergencyNotification>(e =>
+        {
+            e.ToTable("EmergencyNotifications");
+            e.HasKey(notification => notification.EmergencyNotificationId);
+            e.Property(notification => notification.Status).HasMaxLength(40).IsRequired();
+            e.Property(notification => notification.Message).HasMaxLength(500).IsRequired();
+            e.Property(notification => notification.IsRead).HasDefaultValue(false);
+            e.Property(notification => notification.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+            e.HasIndex(notification => new { notification.CustomerId, notification.CreatedAt });
+            e.HasIndex(notification => notification.EmergencyRequestId);
+            e.HasOne(notification => notification.Customer)
+                .WithMany()
+                .HasForeignKey(notification => notification.CustomerId)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(notification => notification.EmergencyRequest)
+                .WithMany()
+                .HasForeignKey(notification => notification.EmergencyRequestId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
