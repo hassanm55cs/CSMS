@@ -11,7 +11,7 @@ export function CustomerSidebar({ showRentals }: { showRentals: boolean }) {
     { path: ROUTES.customer.dashboard,    icon: 'home', label: t.dashboard },
     { path: ROUTES.customer.bookService, icon: 'wrench', label: t.bookService },
     { path: ROUTES.customer.visits, icon: 'info', label: t.visits },
-    { path: ROUTES.customer.notifications, icon: 'bell', label: 'Notifications' },
+    { path: ROUTES.customer.notifications, icon: 'bell', label: t.notifications },
     ...(showRentals ? [{ path: ROUTES.customer.rentals, icon: 'car', label: t.rentACar }] : []),
     { path: ROUTES.customer.sos,          icon: 'alert', label: t.sos, isSos: true },
     { path: ROUTES.customer.profile,      icon: 'user', label: t.profile },
@@ -36,8 +36,8 @@ export function CustomerSidebar({ showRentals }: { showRentals: boolean }) {
           {/* AI placeholder: wire to /api/v1/ai/diagnose */}
           <div className="flex items-center gap-2 p-2 rounded-lg cursor-pointer hover:opacity-80 transition-opacity"
             style={{ background: 'var(--primary-light)', color: 'var(--primary)' }}>
-             <span className="font-semibold text-xs">AI Assistant</span>
-            <span className="ml-auto text-xs opacity-60">soon</span>
+             <span className="font-semibold text-xs">{t.aiAssistant}</span>
+            <span className="ml-auto text-xs opacity-60">{t.soon}</span>
           </div>
         </div>
       </div>

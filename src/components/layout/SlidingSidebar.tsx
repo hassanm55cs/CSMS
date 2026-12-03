@@ -57,11 +57,11 @@ export function SlidingSidebar({ role, open, onClose, showRentals = false, displ
     { path: ROUTES.customer.sos, label: t.sos, icon: 'alert' },
     { path: ROUTES.customer.profile, label: t.profile, icon: 'user' },
   ] : role === 'employee' ? [
-    { path: ROUTES.employee.dashboard, label: 'My Dashboard', icon: 'home' },
-    { path: ROUTES.employee.visits, label: 'Open visits', icon: 'wrench' },
-    { path: ROUTES.employee.history, label: 'Visit history', icon: 'history' },
+    { path: ROUTES.employee.dashboard, label: t.myDashboard, icon: 'home' },
+    { path: ROUTES.employee.visits, label: t.openVisits, icon: 'wrench' },
+    { path: ROUTES.employee.history, label: t.visitHistory, icon: 'history' },
   ] : role === 'driver' ? [
-    { path: ROUTES.driver.dashboard, label: 'Driver Dispatch', icon: 'driver' },
+    { path: ROUTES.driver.dashboard, label: t.driverDispatch, icon: 'driver' },
   ] : [
     { path: ROUTES.admin.dashboard, label: 'Dashboard', icon: 'home' },
     { path: ROUTES.admin.branches, label: 'Branches', icon: 'building' },
@@ -78,8 +78,8 @@ export function SlidingSidebar({ role, open, onClose, showRentals = false, displ
   ];
   const title = displayName?.trim() || getTokenDisplayName() || t.appName;
   return <div className={'sliding-sidebar-layer' + (open ? ' open' : '') + (closing ? ' closing' : '') + (scrollHomeOnly && !open ? ' scroll-home-only' : '')} data-role={role} role="presentation">
-    {open && <button type="button" className="sliding-sidebar-backdrop" aria-label="Close navigation" onClick={onClose} />}
-    <aside className="sliding-sidebar" aria-label="Navigation menu" data-open={open}>
+    {open && <button type="button" className="sliding-sidebar-backdrop" aria-label={t.closeNavigation} onClick={onClose} />}
+    <aside className="sliding-sidebar" aria-label={t.mainNavigation} data-open={open}>
       <div className="sliding-sidebar-header">
         <SidebarToggle open={open} onToggle={onClose} className="sidebar-rail-toggle" />
         <span className="font-bold sliding-sidebar-title" aria-hidden={!open}>{title}</span>

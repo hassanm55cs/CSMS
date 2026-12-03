@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -36,6 +36,8 @@ interface RouteMapProps {
   onPickLocation?: (latitude: number, longitude: number) => void;
   /** Show turn-by-turn navigation steps below the map */
   showTurnByTurn?: boolean;
+  /** Show the C/D marker key on live driver tracking maps. */
+  showTrackingLegend?: boolean;
   /** Show a handoff to the device's navigation app (used by the assigned driver). */
   navigationEnabled?: boolean;
   /** Let the navigation app use its live device location as the route origin. */
@@ -47,6 +49,16 @@ interface RouteMapProps {
 }
 
 const DEFAULT_CENTER: [number, number] = [30.0444, 31.2357]; // Cairo fallback
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, character => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[character] ?? character);
+}
 
 function createPinIcon(color: string, glyph: string) {
   return L.divIcon({
@@ -74,6 +86,7 @@ export function RouteMap({
   branch,
   onPickLocation,
   showTurnByTurn = false,
+  showTrackingLegend = false,
   navigationEnabled = false,
   navigationFromCurrentLocation = false,
   followOrigin = false,
@@ -83,8 +96,19 @@ export function RouteMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
+  const destinationMarkerRef = useRef<L.Marker | null>(null);
+  const originMarkerRef = useRef<L.Marker | null>(null);
+  const branchMarkerRef = useRef<L.Marker | null>(null);
+  const destinationLabelRef = useRef<L.Tooltip | null>(null);
+  const originLabelRef = useRef<L.Tooltip | null>(null);
+  const routeLineRef = useRef<L.Polyline | null>(null);
+  const routeRequestRef = useRef<AbortController | null>(null);
+  const routeRequestDestinationRef = useRef<string | null>(null);
+  const markerAnimationRef = useRef<number | null>(null);
   const fittedRouteRef = useRef(false);
+  const initialViewRef = useRef(false);
   const destinationRef = useRef<string | null>(null);
+  const lastRoutedOriginRef = useRef<{ latitude: number; longitude: number; destinationKey: string; at: number } | null>(null);
   const pickHandlerRef = useRef(onPickLocation);
   pickHandlerRef.current = onPickLocation;
 
@@ -127,93 +151,224 @@ export function RouteMap({
     return () => {
       window.clearTimeout(resizeTimer);
       resizeObserver?.disconnect();
+      routeRequestRef.current?.abort();
+      if (markerAnimationRef.current !== null) cancelAnimationFrame(markerAnimationRef.current);
       map.remove();
       mapRef.current = null;
       layerGroupRef.current = null;
+      destinationLabelRef.current = null;
+      originLabelRef.current = null;
     };
   }, []);
 
-  // Update markers and fetch free OSRM driving route when origin + destination exist
+  // Keep Leaflet markers mounted and only move the points that changed.
+  // Rebuilding the layer group on each GPS update made the driver pin flicker.
   useEffect(() => {
     const map = mapRef.current;
     const group = layerGroupRef.current;
     if (!map || !group) return;
 
-    const destinationKey = destination
-      ? `${destination.latitude}:${destination.longitude}`
-      : null;
+    const destinationKey = destination ? `${destination.latitude}:${destination.longitude}` : null;
     if (destinationRef.current !== destinationKey) {
       destinationRef.current = destinationKey;
       fittedRouteRef.current = false;
+      initialViewRef.current = false;
+      lastRoutedOriginRef.current = null;
     }
 
-    group.clearLayers();
-    const bounds: [number, number][] = [];
+    const updateMarker = (
+      markerRef: MutableRefObject<L.Marker | null>,
+      point: LatLngPoint | null | undefined,
+      color: string,
+      glyph: string,
+      animate = false,
+    ) => {
+      if (!point) {
+        if (markerRef.current) group.removeLayer(markerRef.current);
+        markerRef.current = null;
+        return;
+      }
 
-    if (destination) {
-      const marker = L.marker([destination.latitude, destination.longitude], {
-        icon: createPinIcon('#dc2626', 'C'),
-      }).addTo(group);
-      marker.bindTooltip(destination.label || 'Customer', { direction: 'top', offset: [0, -14] });
-      bounds.push([destination.latitude, destination.longitude]);
-    }
+      if (!markerRef.current) {
+        markerRef.current = L.marker([point.latitude, point.longitude], {
+          icon: createPinIcon(color, glyph, glyph === 'C' && showTrackingLegend ? point.label || 'Customer' : undefined),
+          zIndexOffset: glyph === 'C' ? 1000 : 0,
+        }).addTo(group);
+        markerRef.current.bindTooltip(point.label || glyph, {
+          direction: glyph === 'C' ? 'right' : 'top',
+          offset: glyph === 'C' ? [18, 0] : [0, -14],
+          opacity: 0.98,
+        });
+        return;
+      }
 
-    if (origin) {
-      const marker = L.marker([origin.latitude, origin.longitude], {
-        icon: createPinIcon('#2563eb', 'T'),
-      }).addTo(group);
-      marker.bindTooltip(origin.label || 'Tow Truck', { direction: 'top', offset: [0, -14] });
-      bounds.push([origin.latitude, origin.longitude]);
-    }
+      const marker = markerRef.current;
+      const start = marker.getLatLng();
+      const target = L.latLng(point.latitude, point.longitude);
+      const labelChanged = point.label && marker.getTooltip()?.getContent() !== point.label;
+      if (labelChanged) {
+        marker.setTooltipContent(point.label);
+      }
+      if (start.distanceTo(target) < 1) return;
 
-    if (branch) {
-      const marker = L.marker([branch.latitude, branch.longitude], {
-        icon: createPinIcon('#059669', 'B'),
-      }).addTo(group);
-      marker.bindTooltip(branch.label || 'Branch', { direction: 'top', offset: [0, -14] });
-      bounds.push([branch.latitude, branch.longitude]);
-    }
+      if (!animate || start.distanceTo(target) > 1200) {
+        marker.setLatLng(target);
+        return;
+      }
 
-    if (bounds.length === 1 && !origin && !fittedRouteRef.current) {
-      map.setView(bounds[0], 14);
-    } else if (bounds.length > 1 && (!origin || !destination) && !fittedRouteRef.current) {
-      map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
+      if (markerAnimationRef.current !== null) cancelAnimationFrame(markerAnimationRef.current);
+      const startedAt = performance.now();
+      const duration = 850;
+      const step = (now: number) => {
+        const progress = Math.min(1, (now - startedAt) / duration);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        marker.setLatLng([
+          start.lat + (target.lat - start.lat) * eased,
+          start.lng + (target.lng - start.lng) * eased,
+        ]);
+        if (progress < 1) markerAnimationRef.current = requestAnimationFrame(step);
+        else markerAnimationRef.current = null;
+      };
+      markerAnimationRef.current = requestAnimationFrame(step);
+    };
+
+    updateMarker(destinationMarkerRef, destination, '#dc2626', 'C');
+    updateMarker(originMarkerRef, origin, '#2563eb', 'D', true);
+    updateMarker(branchMarkerRef, branch, '#059669', 'B');
+
+    const updateTrackingLabel = (
+      labelRef: MutableRefObject<L.Tooltip | null>,
+      point: LatLngPoint | null | undefined,
+      markerLetter: 'C' | 'D',
+      fallbackLabel: string,
+    ) => {
+      if (!showTrackingLegend || !point) {
+        if (labelRef.current) map.removeLayer(labelRef.current);
+        labelRef.current = null;
+        return;
+      }
+
+      const content = `${markerLetter} · ${point.label || fallbackLabel}`;
+      if (!labelRef.current) {
+        labelRef.current = L.tooltip({
+          permanent: true,
+          direction: 'right',
+          offset: [18, 0],
+          opacity: 1,
+          className: 'csms-tracking-label',
+        })
+          .setLatLng([point.latitude, point.longitude])
+          .setContent(escapeHtml(content))
+          .addTo(map);
+        return;
+      }
+
+      labelRef.current.setLatLng([point.latitude, point.longitude]);
+      if (labelRef.current.getContent() !== escapeHtml(content)) {
+        labelRef.current.setContent(escapeHtml(content));
+      }
+    };
+
+    updateTrackingLabel(destinationLabelRef, destination, 'C', 'Customer location');
+    updateTrackingLabel(originLabelRef, origin, 'D', 'Driver location');
+
+    if (!initialViewRef.current) {
+      const bounds = [destination, origin, branch]
+        .filter((point): point is LatLngPoint => Boolean(point))
+        .map(point => [point.latitude, point.longitude] as [number, number]);
+      if (bounds.length === 1) map.setView(bounds[0], 14);
+      else if (bounds.length > 1) map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
+      if (bounds.length > 0) initialViewRef.current = true;
     }
+  }, [
+    destination?.latitude, destination?.longitude, destination?.label,
+    origin?.latitude, origin?.longitude, origin?.label,
+    branch?.latitude, branch?.longitude, branch?.label,
+    showTrackingLegend,
+  ]);
+
+  // Recalculate the road route only when the driver has moved enough or at most
+  // every 15 seconds. GPS marker animation remains immediate between route calls.
+  useEffect(() => {
+    const map = mapRef.current;
+    const group = layerGroupRef.current;
+    if (!map || !group) return;
 
     if (!origin || !destination) {
+      routeRequestRef.current?.abort();
+      routeRequestRef.current = null;
+      routeRequestDestinationRef.current = null;
+      lastRoutedOriginRef.current = null;
+      fittedRouteRef.current = false;
+      if (routeLineRef.current) group.removeLayer(routeLineRef.current);
+      routeLineRef.current = null;
       setRouteSummary(null);
       setRouteError(false);
+      setRouteLoading(false);
       return;
     }
 
-    let cancelled = false;
+    const destinationKey = `${destination.latitude}:${destination.longitude}`;
+    if (routeRequestRef.current) {
+      if (routeRequestDestinationRef.current === destinationKey) return;
+      routeRequestRef.current.abort();
+      routeRequestRef.current = null;
+    }
+    const previous = lastRoutedOriginRef.current;
+    const movedMeters = previous
+      ? L.latLng(previous.latitude, previous.longitude).distanceTo([origin.latitude, origin.longitude])
+      : Number.POSITIVE_INFINITY;
+    const destinationChanged = previous?.destinationKey !== destinationKey;
+    const refreshDue = !previous || destinationChanged || movedMeters >= 120 || Date.now() - previous.at >= 15000;
+    if (!refreshDue) return;
+
+    lastRoutedOriginRef.current = {
+      latitude: origin.latitude,
+      longitude: origin.longitude,
+      destinationKey,
+      at: Date.now(),
+    };
+    routeRequestRef.current?.abort();
     const controller = new AbortController();
+    routeRequestRef.current = controller;
+    routeRequestDestinationRef.current = destinationKey;
+    const routeOrigin = origin;
+    const routeDestination = destination;
+    setRouteLoading(true);
+    setRouteError(false);
+
+    const updateRouteLine = (points: L.LatLngExpression[], fallback = false) => {
+      const style: L.PolylineOptions = fallback
+        ? { color: '#2563eb', weight: 3, dashArray: '6 8', opacity: 0.7 }
+        : { color: '#2563eb', weight: 4, opacity: 0.85 };
+      if (routeLineRef.current) {
+        routeLineRef.current.setLatLngs(points);
+        routeLineRef.current.setStyle(style);
+      } else {
+        routeLineRef.current = L.polyline(points, style).addTo(group);
+      }
+      if (!fittedRouteRef.current) {
+        map.fitBounds(routeLineRef.current.getBounds(), { padding: [36, 36], maxZoom: 15 });
+        fittedRouteRef.current = true;
+      } else if (followOrigin) {
+        map.panTo([routeOrigin.latitude, routeOrigin.longitude], { animate: true, duration: 0.45 });
+      }
+    };
 
     const loadRoute = async () => {
-      setRouteLoading(true);
-      setRouteError(false);
       try {
-        const url = `https://router.project-osrm.org/route/v1/driving/${origin.longitude},${origin.latitude};${destination.longitude},${destination.latitude}?overview=full&geometries=geojson&steps=true`;
+        const url = `https://router.project-osrm.org/route/v1/driving/${routeOrigin.longitude},${routeOrigin.latitude};${routeDestination.longitude},${routeDestination.latitude}?overview=full&geometries=geojson&steps=true`;
         const response = await fetch(url, { signal: controller.signal });
         if (!response.ok) throw new Error('Route unavailable');
         const data = await response.json();
         const route = data?.routes?.[0];
-        if (cancelled) return;
         if (!route) throw new Error('No road route found');
 
         const coords: [number, number][] = (route.geometry?.coordinates ?? []).map(
           ([lng, lat]: [number, number]) => [lat, lng],
         );
-
-        if (coords.length > 1) {
-          const line = L.polyline(coords, { color: '#2563eb', weight: 4, opacity: 0.85 }).addTo(group);
-          if (!fittedRouteRef.current) {
-            map.fitBounds(line.getBounds(), { padding: [36, 36], maxZoom: 15 });
-            fittedRouteRef.current = true;
-          } else if (followOrigin) {
-            map.panTo([origin.latitude, origin.longitude], { animate: true, duration: 0.45 });
-          }
-        }
+        if (controller.signal.aborted) return;
+        if (coords.length > 1) updateRouteLine(coords);
 
         const rawSteps = route.legs?.[0]?.steps ?? [];
         setRouteSummary({
@@ -225,44 +380,27 @@ export function RouteMap({
           })),
         });
       } catch {
-        if (!cancelled) {
+        if (!controller.signal.aborted) {
           setRouteError(true);
-          // Fallback straight dashed line if OSRM is unreachable
-          L.polyline(
-            [
-              [origin.latitude, origin.longitude],
-              [destination.latitude, destination.longitude],
-            ],
-            { color: '#2563eb', weight: 3, dashArray: '6 8', opacity: 0.7 },
-          ).addTo(group);
-          if (!fittedRouteRef.current) {
-            map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
-            fittedRouteRef.current = true;
-          } else if (followOrigin && origin) {
-            map.panTo([origin.latitude, origin.longitude], { animate: true, duration: 0.45 });
-          }
+          updateRouteLine([
+            [routeOrigin.latitude, routeOrigin.longitude],
+            [routeDestination.latitude, routeDestination.longitude],
+          ], true);
           setRouteSummary(null);
         }
       } finally {
-        if (!cancelled) setRouteLoading(false);
+        if (routeRequestRef.current === controller) {
+          routeRequestRef.current = null;
+          routeRequestDestinationRef.current = null;
+          setRouteLoading(false);
+        }
       }
     };
 
     void loadRoute();
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
   }, [
-    destination?.latitude,
-    destination?.longitude,
-    destination?.label,
-    origin?.latitude,
-    origin?.longitude,
-    origin?.label,
-    branch?.latitude,
-    branch?.longitude,
-    branch?.label,
+    destination?.latitude, destination?.longitude,
+    origin?.latitude, origin?.longitude,
     followOrigin,
   ]);
 
@@ -277,6 +415,12 @@ export function RouteMap({
         className="w-full rounded-2xl overflow-hidden border"
         style={{ height, borderColor: 'var(--border)', zIndex: 1 }}
       />
+      {showTrackingLegend && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-xs" style={{ color: 'var(--text-2)' }}>
+          <span><strong style={{ color: '#dc2626' }}>C</strong> · Customer location</span>
+          {origin && <span><strong style={{ color: '#2563eb' }}>D</strong> · Driver location</span>}
+        </div>
+      )}
       {(routeSummary || routeLoading || externalNavUrl) && (
         <div className="flex flex-wrap items-center justify-between gap-2 mt-2 text-xs" style={{ color: 'var(--text-3)' }}>
           <div>

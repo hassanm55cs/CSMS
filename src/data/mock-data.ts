@@ -81,12 +81,12 @@ export const MOCK_MY_RENTALS = [
 
 // API: GET /api/v1/sos/problem-types
 export const SOS_PROBLEM_TYPES = [
-  { id: 'breakdown',  label: 'Breakdown',   labelAr: 'عطل مفاجئ',    icon: '', desc: 'Car won\'t start or stalled' },
-  { id: 'flat-tire',  label: 'Flat Tire',   labelAr: 'إطار مثقوب',   icon: '', desc: 'Puncture or blowout'         },
-  { id: 'accident',   label: 'Accident',    labelAr: 'حادث',          icon: '', desc: 'Minor collision'              },
-  { id: 'fuel',       label: 'Out of Fuel', labelAr: 'نفاد الوقود',   icon: '', desc: 'Need emergency fuel'          },
-  { id: 'locked-out', label: 'Locked Out',  labelAr: 'مفتاح داخل',   icon: '', desc: 'Keys locked inside'           },
-  { id: 'towing',     label: 'Need Towing', labelAr: 'سحب السيارة',   icon: '', desc: 'Car needs to be towed'        },
+  { id: 'breakdown',  label: 'Breakdown',   labelAr: 'عطل مفاجئ',    icon: '', desc: 'Car won\'t start or stalled', descAr: 'السيارة لا تعمل أو توقفت' },
+  { id: 'flat-tire',  label: 'Flat Tire',   labelAr: 'إطار مثقوب',   icon: '', desc: 'Puncture or blowout', descAr: 'ثقب أو انفجار في الإطار' },
+  { id: 'accident',   label: 'Accident',   labelAr: 'حادث',         icon: '', desc: 'Minor collision', descAr: 'تصادم بسيط' },
+  { id: 'fuel',       label: 'Out of Fuel', labelAr: 'نفاد الوقود',  icon: '', desc: 'Need emergency fuel', descAr: 'تحتاج السيارة إلى وقود طارئ' },
+  { id: 'locked-out', label: 'Locked Out', labelAr: 'المفتاح داخل السيارة', icon: '', desc: 'Keys locked inside', descAr: 'المفاتيح مقفلة داخل السيارة' },
+  { id: 'towing',     label: 'Need Towing', labelAr: 'تحتاج إلى سحب', icon: '', desc: 'Car needs to be towed', descAr: 'تحتاج السيارة إلى سحبها' },
 ];
 
 export type BookingStatus = 'pending' | 'confirmed' | 'in-progress' | 'completed' | 'cancelled';

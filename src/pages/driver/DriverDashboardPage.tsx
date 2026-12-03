@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../../components/ui/Icon';
 import { RouteMap } from '../../components/maps/RouteMap';
 import { adminApi, unwrapList } from '../../utils/adminApi';
+import { useT } from '../../i18n/useT';
+import { useTheme } from '../../context/ThemeContext';
+import { translateBranchName, translateStatus } from '../../i18n/translations';
 
 type DriverProfile = {
   driverId: number;
@@ -64,6 +67,8 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number) {
 }
 
 export default function DriverDashboardPage() {
+  const t = useT();
+  const { lang } = useTheme();
   const [tab, setTab] = useState<'dispatch' | 'history' | 'password'>('dispatch');
   const [profile, setProfile] = useState<DriverProfile | null>(null);
   const [openRequests, setOpenRequests] = useState<DriverEmergency[]>([]);
@@ -291,15 +296,15 @@ export default function DriverDashboardPage() {
   };
 
   const driverOrigin = gps
-    ? { latitude: gps.latitude, longitude: gps.longitude, label: 'Your live location' }
+    ? { latitude: gps.latitude, longitude: gps.longitude, label: lang === 'ar' ? 'موقعك المباشر' : 'Your live location' }
     : null;
 
   const nextAction = (() => {
     if (!activeJob) return null;
     const key = statusKey(activeJob.status);
-    if (key === 'assigned' || key === 'confirmed') return { status: 'OnTheWay' as const, label: 'Start Driving (On The Way)' };
-    if (key === 'ontheway') return { status: 'Arrived' as const, label: 'Mark Arrived at Customer' };
-    if (key === 'arrived') return { status: 'Completed' as const, label: 'Complete Job' };
+    if (key === 'assigned' || key === 'confirmed') return { status: 'OnTheWay' as const, label: t.startDriving };
+    if (key === 'ontheway') return { status: 'Arrived' as const, label: t.markArrived };
+    if (key === 'arrived') return { status: 'Completed' as const, label: t.completeJob };
     return null;
   })();
   const activeJobDistanceKm = activeJob && gps
@@ -317,11 +322,11 @@ export default function DriverDashboardPage() {
         </div>
         <div className="min-w-0">
           <h1 className="font-bold text-xl" style={{ color: 'var(--text)' }}>
-            {profile?.fullName ? `Driver Dispatch · ${profile.fullName}` : 'Driver Dispatch'}
+            {profile?.fullName ? `${t.driverDispatchTitle} · ${profile.fullName}` : t.driverDispatchTitle}
           </h1>
           <p className="text-xs mt-0.5" style={{ color: 'var(--text-3)' }}>
-            {profile?.branchName ? `Branch: ${profile.branchName}` : profile ? `Branch #${profile.branchId}` : 'Loading profile…'}
-            {gps ? ` · GPS accuracy ±${Math.round(gpsAccuracy ?? 0)} m` : gpsAccuracy != null ? ` · GPS accuracy ±${Math.round(gpsAccuracy)} m` : ' · Waiting for GPS location'}
+            {profile?.branchName ? `${lang === 'ar' ? 'الفرع:' : 'Branch:'} ${translateBranchName(profile.branchName, lang)}` : profile ? `${lang === 'ar' ? 'الفرع' : 'Branch'} #${profile.branchId}` : t.loadingDriverProfile}
+            {gps ? ` · ${t.gpsAccuracy} ±${Math.round(gpsAccuracy ?? 0)} ${lang === 'ar' ? 'م' : 'm'}` : gpsAccuracy != null ? ` · ${t.gpsAccuracy} ±${Math.round(gpsAccuracy)} ${lang === 'ar' ? 'م' : 'm'}` : ` · ${t.waitingGps}`}
           </p>
         </div>
 
@@ -332,13 +337,13 @@ export default function DriverDashboardPage() {
               className={`btn btn-sm ${profile.isAvailable ? 'btn-primary' : 'btn-secondary'}`}
               disabled={busyAction === 'availability' || Boolean(activeJob)}
               onClick={() => void toggleAvailability()}
-              title={activeJob ? 'Finish your active job before changing availability' : 'Toggle availability'}
+              title={activeJob ? t.finishJobToChangeAvailability : t.toggleAvailability}
             >
-              {activeJob ? 'On Active Job' : profile.isAvailable ? 'Available' : 'Offline'}
+              {activeJob ? t.onActiveJob : profile.isAvailable ? t.available : t.offline}
             </button>
           )}
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => void loadAll(true)}>
-            Refresh
+            {t.refresh}
           </button>
         </div>
       </div>
@@ -346,9 +351,9 @@ export default function DriverDashboardPage() {
       {/* Tabs */}
       <div className="flex gap-2 mb-5 border-b pb-2" style={{ borderColor: 'var(--border)' }}>
         {[
-          { id: 'dispatch', label: `Dispatch (${openRequests.length})` },
-          { id: 'history', label: `History (${historyJobs.length})` },
-          { id: 'password', label: 'Change Password' },
+          { id: 'dispatch', label: `${t.dispatchTab} (${openRequests.length})` },
+          { id: 'history', label: `${t.historyTab} (${historyJobs.length})` },
+          { id: 'password', label: t.changePassword },
         ].map(item => (
           <button
             key={item.id}
@@ -366,32 +371,30 @@ export default function DriverDashboardPage() {
       {message && <div className="card mb-4 text-sm" role="status" style={{ color: 'var(--s-completed)' }}>{message}</div>}
 
       {loading ? (
-        <div className="card text-sm" style={{ color: 'var(--text-3)' }}>Loading dispatch workspace…</div>
+        <div className="card text-sm" style={{ color: 'var(--text-3)' }}>{t.loadingDispatch}</div>
       ) : tab === 'password' ? (
         <form onSubmit={handleChangePassword} className="card max-w-md space-y-3">
-          <h2 className="font-semibold text-base" style={{ color: 'var(--text)' }}>Change Password</h2>
-          <p className="text-xs" style={{ color: 'var(--text-3)' }}>
-            Update the default password provided by your administrator.
-          </p>
+          <h2 className="font-semibold text-base" style={{ color: 'var(--text)' }}>{t.changePassword}</h2>
+          <p className="text-xs" style={{ color: 'var(--text-3)' }}>{t.updateDefaultPassword}</p>
           <label className="block text-xs" style={{ color: 'var(--text-3)' }}>
-            Current Password
+            {t.currentPassword}
             <input className="inp mt-1" type="password" required value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} />
           </label>
           <label className="block text-xs" style={{ color: 'var(--text-3)' }}>
-            New Password
+            {t.newPassword}
             <input className="inp mt-1" type="password" required minLength={6} value={newPassword} onChange={e => setNewPassword(e.target.value)} />
           </label>
           <label className="block text-xs" style={{ color: 'var(--text-3)' }}>
-            Confirm New Password
+            {t.confirmNewPassword}
             <input className="inp mt-1" type="password" required value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} />
           </label>
           <button type="submit" className="btn btn-primary w-full" disabled={changingPw}>
-            {changingPw ? 'Updating…' : 'Update Password'}
+            {changingPw ? t.updating : t.updatePassword}
           </button>
         </form>
       ) : tab === 'history' ? (
         historyJobs.length === 0 ? (
-          <div className="card text-sm" style={{ color: 'var(--text-3)' }}>No completed or cancelled emergency jobs yet.</div>
+          <div className="card text-sm" style={{ color: 'var(--text-3)' }}>{t.noDriverHistory}</div>
         ) : (
           <div className="space-y-3">
             {historyJobs.map(job => (
@@ -405,7 +408,7 @@ export default function DriverDashboardPage() {
                   </div>
                 </div>
                 <span className={`badge ${statusKey(job.status) === 'completed' ? 'badge-completed' : 'badge-cancelled'}`}>
-                  {job.status}
+                  {translateStatus(job.status, lang)}
                 </span>
               </div>
             ))}
@@ -418,22 +421,22 @@ export default function DriverDashboardPage() {
             <section className="card" style={{ borderColor: 'color-mix(in srgb, var(--primary) 40%, var(--border))' }}>
               <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
                 <div>
-                  <span className="badge badge-upcoming mb-2">Active Job · {activeJob.status}</span>
+                  <span className="badge badge-upcoming mb-2">{t.activeJob} · {translateStatus(activeJob.status, lang)}</span>
                   <h2 className="font-bold text-lg" style={{ color: 'var(--text)' }}>
-                    Request #{activeJob.emergencyRequestId} — {activeJob.customer.fullName}
+                    {t.request} #{activeJob.emergencyRequestId} — {activeJob.customer.fullName}
                   </h2>
                   <p className="text-sm mt-0.5" style={{ color: 'var(--text-3)' }}>
                     {activeJob.car.carCompany} {activeJob.car.model} ({activeJob.car.color}) · <span className="font-mono">{activeJob.car.licencePlate}</span>
                   </p>
                   <p className="text-xs mt-1" style={{ color: 'var(--text-3)' }}>
-                    Problem: <strong>{activeJob.problemType}</strong>
+                    {lang === 'ar' ? 'المشكلة:' : 'Problem:'} <strong>{activeJob.problemType}</strong>
                     {activeJob.description ? ` — ${activeJob.description}` : ''}
-                    {activeJob.truck ? ` · Truck: ${activeJob.truck.licencePlate}` : ''}
+                    {activeJob.truck ? ` · ${t.truck}: ${activeJob.truck.licencePlate}` : ''}
                   </p>
                 </div>
                 {activeJob.customer.phone && (
                   <a href={`tel:${activeJob.customer.phone}`} className="btn btn-primary btn-sm">
-                    Call {activeJob.customer.phone}
+                    {t.call} {activeJob.customer.phone}
                   </a>
                 )}
               </div>
@@ -441,11 +444,12 @@ export default function DriverDashboardPage() {
               <div className="mb-4">
                 <RouteMap
                   height={320}
+                  showTrackingLegend
                   origin={driverOrigin}
                   destination={{
                     latitude: activeJob.latitude,
                     longitude: activeJob.longitude,
-                    label: `${activeJob.customer.fullName} (${activeJob.car.licencePlate})`,
+                    label: `${lang === 'ar' ? 'العميل:' : 'Customer:'} ${activeJob.customer.fullName}`,
                   }}
                   showTurnByTurn
                   navigationEnabled
@@ -453,7 +457,7 @@ export default function DriverDashboardPage() {
                   followOrigin
                 />
                 <p className="text-xs mt-2" style={{ color: gpsSyncError ? 'var(--sos)' : 'var(--text-3)' }} role={gpsSyncError ? 'alert' : 'status'}>
-                  {gpsSyncError || 'Location sharing is automatic while this job is active.'}
+                  {gpsSyncError || t.locationAutoShare}
                 </p>
               </div>
 
@@ -463,19 +467,19 @@ export default function DriverDashboardPage() {
                     type="button"
                     className="btn btn-primary"
                     disabled={busyAction !== '' || arrivalBlocked}
-                    title={arrivalBlocked ? 'GPS must place you within 100 meters of the customer.' : undefined}
+                    title={arrivalBlocked ? (lang === 'ar' ? 'يجب أن يحدد GPS موقعك على بُعد ١٠٠ متر من العميل.' : 'GPS must place you within 100 meters of the customer.') : undefined}
                     onClick={() => void advanceStatus(activeJob.emergencyRequestId, nextAction.status)}
                   >
-                    {busyAction === `status-${nextAction.status}` ? 'Updating…' : nextAction.label}
+                    {busyAction === `status-${nextAction.status}` ? t.updating : nextAction.label}
                   </button>
                 )}
                 {nextAction?.status === 'Arrived' && (
                   <p className="basis-full text-xs" role="status" style={{ color: arrivalBlocked ? 'var(--text-3)' : 'var(--s-completed)' }}>
                     {activeJobDistanceKm == null
-                      ? 'Waiting for GPS to confirm your distance from the customer.'
+                      ? t.waitingGpsDistance
                       : arrivalBlocked
-                        ? `${Math.round(activeJobDistanceKm * 1000)} m from the customer. Mark arrived within 100 m.`
-                        : 'GPS confirms you are within 100 m of the customer.'}
+                        ? `${Math.round(activeJobDistanceKm * 1000)} ${lang === 'ar' ? 'م' : 'm'} ${t.gpsOutsideRadius}`
+                        : t.gpsWithinRadius}
                   </p>
                 )}
                 <button
@@ -484,7 +488,7 @@ export default function DriverDashboardPage() {
                   disabled={busyAction !== ''}
                   onClick={() => void cancelActiveJob(activeJob.emergencyRequestId)}
                 >
-                  Cancel Job
+                  {t.cancelJob}
                 </button>
               </div>
             </section>
@@ -495,17 +499,17 @@ export default function DriverDashboardPage() {
             <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
               <div>
                 <h2 className="font-bold text-base" style={{ color: 'var(--text)' }}>
-                  Nearby Emergency Requests ({profile?.branchName ?? 'Your Branch'})
+                  {t.nearbyRequests} ({profile?.branchName ? translateBranchName(profile.branchName, lang) : t.yourBranch})
                 </h2>
                 <p className="text-xs" style={{ color: 'var(--text-3)' }}>
                   {activeJob
-                    ? 'You can only handle one emergency at a time. Complete your active job to accept another.'
-                    : 'Choose a customer request below to accept and start navigation.'}
+                    ? t.onlyOneEmergency
+                    : t.acceptRequest}
                 </p>
               </div>
               {trucks.length > 1 && !activeJob && (
                 <label className="text-xs flex items-center gap-2" style={{ color: 'var(--text-3)' }}>
-                  Truck:
+                  {t.truck}:
                   <select className="inp py-1 text-xs" value={selectedTruck} onChange={e => setSelectedTruck(e.target.value)}>
                     {trucks.map(t => (
                       <option key={t.licencePlate} value={t.licencePlate}>
@@ -519,7 +523,7 @@ export default function DriverDashboardPage() {
 
             {openRequests.length === 0 ? (
               <div className="card text-center py-10 text-sm" style={{ color: 'var(--text-3)' }}>
-                No pending emergency requests for your branch right now. New requests will appear here automatically.
+                {t.noPendingEmergencies}
               </div>
             ) : (
               <div className="grid md:grid-cols-2 gap-3">
@@ -556,10 +560,10 @@ export default function DriverDashboardPage() {
                         onClick={() => void acceptRequest(req.emergencyRequestId)}
                       >
                         {busyAction === `accept-${req.emergencyRequestId}`
-                          ? 'Accepting…'
+                          ? t.accepting
                           : activeJob
-                            ? 'Finish Active Job First'
-                            : 'Accept Customer'}
+                            ? t.finishActiveFirst
+                            : t.acceptCustomer}
                       </button>
                     </article>
                   );

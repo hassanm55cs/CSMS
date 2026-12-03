@@ -4,9 +4,12 @@ import { PALETTES, useTheme } from '../../context/ThemeContext';
 import { useMobileScrollLock } from '../../hooks/useMobileScrollLock';
 import { ROUTES } from '../../routes/paths';
 import { UtilityOverlayScrim } from './UtilityOverlayScrim';
+import { useT } from '../../i18n/useT';
+import { Icon } from '../ui/Icon';
 
 export function PalettePicker({ compact = false }: { compact?: boolean }) {
-  const { palette, setPalette } = useTheme();
+  const { palette, setPalette, lang } = useTheme();
+  const t = useT();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -73,8 +76,8 @@ export function PalettePicker({ compact = false }: { compact?: boolean }) {
         className="btn btn-ghost btn-sm"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`Color palette: ${activePalette.name}`}
-        title={`Color palette: ${activePalette.name}`}
+        aria-label={`${t.colorPalette}: ${lang === 'ar' ? activePalette.nameAr : activePalette.name}`}
+        title={`${t.colorPalette}: ${lang === 'ar' ? activePalette.nameAr : activePalette.name}`}
       >
         <span className="inline-flex items-center -space-x-1" aria-hidden="true">
           <span
@@ -88,19 +91,19 @@ export function PalettePicker({ compact = false }: { compact?: boolean }) {
         </span>
         {!compact && (
           <span className="inline text-[11px] sm:text-xs font-medium" style={{ color: 'var(--text-2)' }}>
-            Theme
+            {t.theme}
           </span>
         )}
       </button>
 
-      {visible && !isAuthPage && <UtilityOverlayScrim label="theme settings" onClose={close} />}
+      {visible && !isAuthPage && <UtilityOverlayScrim label={t.closeThemeSettings} onClose={close} />}
       {visible && (
-        <div className={`palette-popover ${closing ? 'utility-popover-exit' : 'utility-popover-enter'}`} role="menu" aria-label="Choose color palette">
+        <div className={`palette-popover ${closing ? 'utility-popover-exit' : 'utility-popover-enter'}`} role="menu" aria-label={t.chooseColorPalette}>
           <div className="palette-popover-heading">
             <span className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-4)' }}>
-              Color Palette
+              {t.colorPalette}
             </span>
-              <button type="button" role="menuitem" className="palette-close btn btn-ghost btn-sm" aria-label="Close theme settings" title="Close" onClick={close}>
+              <button type="button" role="menuitem" className="palette-close btn btn-ghost btn-sm" aria-label={t.closeThemeSettings} title={t.close} onClick={close}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
             </button>
           </div>
@@ -123,23 +126,21 @@ export function PalettePicker({ compact = false }: { compact?: boolean }) {
                     {option.swatches.map((hex, index) => (
                       <span
                         key={index}
-                        className="w-3.5 h-3.5 rounded-full border"
+                        className="palette-swatch w-4 h-4 rounded-full border"
                         style={{ background: hex, borderColor: 'var(--border-2)' }}
                       />
                     ))}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-xs font-semibold" style={{ color: 'var(--text)' }}>
-                      {option.name}
+                      {lang === 'ar' ? option.nameAr : option.name}
                     </span>
                     <span className="block text-[11px] truncate" style={{ color: 'var(--text-3)' }}>
-                      {option.description}
+                      {lang === 'ar' ? option.descriptionAr : option.description}
                     </span>
                   </span>
                   {selected && (
-                    <span className="text-xs font-bold" style={{ color: 'var(--primary)' }} aria-hidden="true">
-                      ✓
-                    </span>
+                    <span className="text-xs font-bold" style={{ color: 'var(--primary)' }} aria-hidden="true"><Icon name="check" size={14} /></span>
                   )}
                 </button>
               );

@@ -7,15 +7,20 @@ import { ROUTES } from '../../routes/paths';
 import { useMobileScrollLock } from '../../hooks/useMobileScrollLock';
 import { UtilityOverlayScrim } from './UtilityOverlayScrim';
 import { emergencyNotificationKey, type EmergencyStatusNotification } from '../../utils/emergencyNotifications';
+import { useT } from '../../i18n/useT';
+import { useTheme } from '../../context/ThemeContext';
+import { translateNotificationMessage } from '../../i18n/translations';
 
-type Notification = { notificationId: number; message: string; visitId: number; isRead: boolean; createdAt: string; confirmationPending?: boolean; ConfirmationPending?: boolean };
+type Notification = { notificationId: number; message: string; visitId: number; isRead: boolean; createdAt: string; confirmationPending?: boolean; ConfirmationPending?: boolean; visitStatus?: string; VisitStatus?: string };
 type EmergencyNotificationPage = { data?: EmergencyStatusNotification[]; Data?: EmergencyStatusNotification[]; totalCount?: number; TotalCount?: number };
-const formatDate = (value: string) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date); };
+const formatDate = (value: string, lang: 'en' | 'ar') => { const date = new Date(value); return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date); };
 const confirmationPending = (item: Notification) => item.confirmationPending ?? item.ConfirmationPending ?? true;
+const visitCompleted = (item: Notification) => (item.visitStatus ?? item.VisitStatus ?? '').toLowerCase().replace(/[^a-z]/g, '') === 'completed';
 
 export function CustomerNotificationWidget({ unreadCount, emergencyUnreadCount, onBellClick }: { unreadCount: number; emergencyUnreadCount: number; onBellClick: () => Promise<void> }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const t = useT(); const { lang } = useTheme();
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
   const closeTimer = useRef<number | undefined>(undefined);
@@ -129,7 +134,7 @@ export function CustomerNotificationWidget({ unreadCount, emergencyUnreadCount, 
   const goToNotification = (notificationId?: number) => {
     close();
     navigate(notificationId
-      ? `${ROUTES.customer.notifications}?notificationId=${encodeURIComponent(notificationId)}`
+      ? `${ROUTES.customer.visitNotifications}?notificationId=${encodeURIComponent(notificationId)}`
       : ROUTES.customer.notifications);
   };
 
@@ -147,7 +152,7 @@ export function CustomerNotificationWidget({ unreadCount, emergencyUnreadCount, 
     liveEmergencyNotifications.current.set(item.emergencyNotificationId, { ...item, isRead: true });
     window.dispatchEvent(new CustomEvent('csms:emergency-notification-read', { detail: { key } }));
     close();
-    navigate(`${ROUTES.customer.sos}?requestId=${encodeURIComponent(item.emergencyRequestId)}`);
+    navigate(`${ROUTES.customer.sosNotifications}?notificationId=${encodeURIComponent(item.emergencyNotificationId)}`);
   };
 
   const toggleNotifications = () => {
@@ -171,25 +176,27 @@ export function CustomerNotificationWidget({ unreadCount, emergencyUnreadCount, 
   };
 
   return <div className="relative">
-    <button onClick={toggleNotifications} className="relative btn btn-ghost btn-sm" aria-label={`${unreadCount + emergencyUnreadCount} unread notifications`} title="Notifications" aria-haspopup="dialog" aria-expanded={open}>
+    <button onClick={toggleNotifications} className="relative btn btn-ghost btn-sm" aria-label={`${unreadCount + emergencyUnreadCount} ${t.unreadNotifications}`} title={t.notifications} aria-haspopup="dialog" aria-expanded={open}>
       <span key={bellAnimationVersion} className={bellAnimationVersion > 0 ? 'notification-bell-arrive' : undefined}>
         <Icon name="bell" size={19} />
       </span>
       {unreadCount + emergencyUnreadCount > 0 && <span className="notification-count absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full text-xs font-bold text-white flex items-center justify-center" style={{ fontSize: '10px' }}>{unreadCount + emergencyUnreadCount > 99 ? '99+' : unreadCount + emergencyUnreadCount}</span>}
     </button>
     {visible && <UtilityOverlayScrim label="notifications" onClose={close} />}
-    {visible && <div className={`customer-notification-popover card p-4 shadow-xl ${closing ? 'notification-popover-exit' : 'notification-popover-enter'}`} role="dialog" aria-label="Recent notifications" aria-busy={loading}>
-      <div className="flex items-center justify-between mb-3"><h2 className="font-semibold text-sm" style={{ color: 'var(--text)' }}>Recent notifications</h2><button onClick={close} className="btn btn-ghost btn-sm" aria-label="Close notifications"><Icon name="close" size={16} /></button></div>
-      {emergencyNotifications.length > 0 && <div className="space-y-2 mb-3">{emergencyNotifications.slice(0, 3).map(item => <button key={emergencyNotificationKey(item)} onClick={() => void openEmergencyNotification(item)} className="w-full text-left rounded-2xl p-3 hover:bg-[var(--surface-2)]" style={{ background: 'color-mix(in srgb, var(--surface) 88%, var(--primary) 12%)', border: '1px solid color-mix(in srgb, var(--primary) 30%, var(--border))' }}>
-        <span className="flex items-start gap-3"><span className="mt-0.5" style={{ color: item.isRead ? 'var(--text-3)' : 'var(--primary)' }}><Icon name="car" size={17} /></span><span className="min-w-0 flex-1"><span className="block font-semibold text-sm" style={{ color: 'var(--text)' }}>Driver update · Request #{item.emergencyRequestId}</span><span className="block text-sm mt-1" style={{ color: 'var(--text-2)' }}>{item.message}</span><span className="block text-xs mt-1" style={{ color: 'var(--text-3)' }}>{formatDate(item.createdAt)}</span></span>{!item.isRead && <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: 'var(--primary)' }} />}</span>
+    {visible && <div className={`customer-notification-popover customer-notification-dialog card p-4 shadow-xl ${closing ? 'notification-popover-exit' : 'notification-popover-enter'}`} role="dialog" aria-label={t.recentNotifications} aria-busy={loading}>
+      <div className="notification-popover-heading flex items-center justify-between mb-3"><h2 className="font-semibold text-sm" style={{ color: 'var(--text)' }}>{t.recentNotifications}</h2><button onClick={close} className="btn btn-ghost btn-sm" aria-label={t.closeNotifications}><Icon name="close" size={16} /></button></div>
+      <div className="customer-notification-scroll-area">
+      {emergencyNotifications.length > 0 && <div className="space-y-2 mb-3">{emergencyNotifications.slice(0, 3).map(item => <button key={emergencyNotificationKey(item)} onClick={() => void openEmergencyNotification(item)} className="notification-entry notification-entry--emergency w-full text-left rounded-2xl p-3">
+        <span className="flex items-start gap-3"><span className="mt-0.5" style={{ color: item.isRead ? 'var(--text-3)' : 'var(--primary)' }}><Icon name="car" size={17} /></span><span className="min-w-0 flex-1"><span className="block font-semibold text-sm" style={{ color: 'var(--text)' }}>{t.driverUpdate} · {t.request} <bdi dir="ltr">#{item.emergencyRequestId}</bdi></span><span className="block text-sm mt-1" style={{ color: 'var(--text-2)' }}>{translateNotificationMessage(item.message, lang)}</span><span className="block text-xs mt-1" style={{ color: 'var(--text-3)' }}>{formatDate(item.createdAt, lang)}</span></span>{!item.isRead && <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: 'var(--primary)' }} />}</span>
       </button>)}</div>}
       {loading ? <div className="notification-skeletons" aria-hidden="true">{[0, 1, 2].map(item => <div className="notification-skeleton-row" key={item}><span className="skeleton notification-skeleton-icon" /><span className="notification-skeleton-copy"><span className="skeleton notification-skeleton-title" /><span className="skeleton notification-skeleton-meta" /><span className="skeleton notification-skeleton-meta short" /></span></div>)}</div>
         : error ? <p className="text-sm" role="alert" style={{ color: 'var(--sos)' }}>{error}</p>
-        : notifications.length === 0 && emergencyNotifications.length === 0 ? <p className="text-sm" style={{ color: 'var(--text-3)' }}>No notifications yet.</p>
-        : <div className="space-y-2">{notifications.map(item => <button key={item.notificationId} onClick={() => openNotification(item)} className="w-full text-left rounded-xl p-3 hover:bg-[var(--surface-2)]" style={{ background: 'var(--surface-2)' }}>
-          <span className="flex items-start gap-3"><span className="mt-0.5" style={{ color: item.isRead ? 'var(--text-3)' : 'var(--primary)' }}><Icon name="bell" size={17} /></span><span className="min-w-0 flex-1"><span className="block font-semibold text-sm" style={{ color: 'var(--text)' }}>{item.message}</span><span className="inline-block mt-1 rounded-full px-2 py-0.5 text-xs font-semibold" style={confirmationPending(item) ? { background: 'rgba(217,119,6,0.13)', color: '#B45309' } : { background: 'var(--s-completed-bg)', color: 'var(--s-completed)' }}>{confirmationPending(item) ? 'Waiting for your response' : 'Response submitted'}</span><span className="block text-xs mt-1" style={{ color: 'var(--text-3)' }}>Visit #{item.visitId} · {formatDate(item.createdAt)}</span></span>{!item.isRead && <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: 'var(--primary)' }} />}</span>
+        : notifications.length === 0 && emergencyNotifications.length === 0 ? <p className="text-sm" style={{ color: 'var(--text-3)' }}>{t.noNotificationsYet}</p>
+        : <div className="space-y-2">{notifications.map(item => <button key={item.notificationId} onClick={() => openNotification(item)} className="notification-entry w-full text-left rounded-2xl p-3">
+          <span className="flex items-start gap-3"><span className="mt-0.5" style={{ color: item.isRead ? 'var(--text-3)' : 'var(--primary)' }}><Icon name="bell" size={17} /></span><span className="min-w-0 flex-1"><span className="block font-semibold text-sm" style={{ color: 'var(--text)' }}>{translateNotificationMessage(item.message, lang)}</span><span className="inline-block mt-1 rounded-full px-2 py-0.5 text-xs font-semibold" style={confirmationPending(item) ? { background: 'rgba(217,119,6,0.13)', color: '#B45309' } : { background: 'var(--s-completed-bg)', color: 'var(--s-completed)' }}>{visitCompleted(item) ? t.visitCompletedNotice : confirmationPending(item) ? t.waitingForYourResponse : t.responseSubmitted}</span><span className="block text-xs mt-1" style={{ color: 'var(--text-3)' }}>{t.visits} <bdi dir="ltr">#{item.visitId}</bdi> · {formatDate(item.createdAt, lang)}</span></span>{!item.isRead && <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: 'var(--primary)' }} />}</span>
         </button>)}</div>}
-      <button className="btn btn-secondary btn-sm w-full mt-3" onClick={() => goToNotification()}>View all notifications</button>
+      <button className="btn btn-secondary btn-sm w-full mt-3" onClick={() => goToNotification()}>{t.viewAllNotifications}</button>
+      </div>
     </div>}
   </div>;
 }

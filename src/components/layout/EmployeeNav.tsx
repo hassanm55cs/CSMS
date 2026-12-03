@@ -2,20 +2,22 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { ROUTES, isActivePath } from '../../routes/paths';
 import { useVisits } from '../../context/VisitsContext';
 import { Icon } from '../ui/Icon';
+import { useT } from '../../i18n/useT';
 
 export function EmployeeNav() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { visits } = useVisits();
+  const t = useT();
   const activeCount = visits.filter(v => ['requested', 'diagnosis-pending', 'pending-fix', 'in-progress'].includes(v.status)).length;
   const links = [
-    { path: ROUTES.employee.dashboard, label: 'My Dashboard', icon: 'home' as const },
-    { path: ROUTES.employee.visits, label: 'Visits', icon: 'wrench' as const },
+    { path: ROUTES.employee.dashboard, label: t.myDashboard, icon: 'home' as const },
+    { path: ROUTES.employee.visits, label: t.visits, icon: 'wrench' as const },
   ];
   return <aside className="sidebar hidden md:flex">
     <div className="flex items-center gap-2 px-2 pb-4 mb-2 border-b" style={{ borderColor: 'var(--border)' }}>
       <div className="w-8 h-8 rounded-lg flex items-center justify-center text-white" style={{ background: 'var(--primary)' }}><Icon name="car" size={17} /></div>
-      <span className="font-bold text-sm" style={{ color: 'var(--text)' }}>CSMS Employee</span>
+      <span className="font-bold text-sm" style={{ color: 'var(--text)' }}>{t.appName} · {t.employee}</span>
     </div>
     {links.map(link => <button key={link.path} onClick={() => navigate(link.path)} className={'sidebar-item' + (isActivePath(pathname, link.path) ? ' active' : '')} aria-current={isActivePath(pathname, link.path) ? 'page' : undefined}>
       <Icon name={link.icon} size={18} />{link.label}

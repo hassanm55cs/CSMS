@@ -13,6 +13,8 @@ export const ROUTES = {
     bookService:'/customer/book-service',
     visits:     '/customer/visits',
     notifications: '/customer/notifications',
+    visitNotifications: '/customer/notifications/visits',
+    sosNotifications: '/customer/notifications/sos',
     rentals:    '/customer/rentals',
     sos:        '/customer/sos',
     profile:    '/customer/profile',

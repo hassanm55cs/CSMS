@@ -15,6 +15,8 @@ const DashboardPage      = lazy(() => import('../pages/customer/DashboardPage'))
 const ServiceBookingPage = lazy(() => import('../pages/customer/ServiceBookingPage'));
 const CustomerVisitsPage = lazy(() => import('../pages/customer/CustomerVisitsPage'));
 const CustomerNotificationsPage = lazy(() => import('../pages/customer/CustomerNotificationsPage'));
+const CustomerNotificationsHomePage = lazy(() => import('../pages/customer/CustomerNotificationsHomePage'));
+const CustomerSosNotificationsPage = lazy(() => import('../pages/customer/CustomerSosNotificationsPage'));
 const SOSPage            = lazy(() => import('../pages/customer/SOSPage'));
 const ProfilePage        = lazy(() => import('../pages/customer/ProfilePage'));
 const RentalsListPage     = lazy(() => import('../pages/customer/rentals/RentalsListPage'));
@@ -54,7 +56,11 @@ export function AppRoutes() {
           <Route index element={<DashboardPage />} />
           <Route path="book-service" element={<ServiceBookingPage />} />
           <Route path="visits" element={<CustomerVisitsPage />} />
-          <Route path="notifications" element={<CustomerNotificationsPage />} />
+          <Route path="notifications">
+            <Route index element={<CustomerNotificationsHomePage />} />
+            <Route path="visits" element={<CustomerNotificationsPage />} />
+            <Route path="sos" element={<CustomerSosNotificationsPage />} />
+          </Route>
           <Route path="rentals">
             <Route index element={<RentalsListPage />} />
             <Route path=":carId" element={<RentalDetailPage />} />

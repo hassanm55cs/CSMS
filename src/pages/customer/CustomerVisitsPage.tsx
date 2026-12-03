@@ -4,6 +4,9 @@ import { Modal } from '../../components/ui/Modal';
 import { SeverityPill } from '../../components/visits/SeverityPill';
 import { VisitStatusBadge } from '../../components/visits/VisitStatusBadge';
 import { adminApi, authorizedFetch } from '../../utils/adminApi';
+import { useT } from '../../i18n/useT';
+import { useTheme } from '../../context/ThemeContext';
+import { translateBranchName, translateStatus } from '../../i18n/translations';
 
 const API_URL = ((import.meta.env.VITE_API_URL as string | undefined) || 'https://localhost:7260').replace(/\/$/, '');
 
@@ -57,6 +60,8 @@ async function errorMessage(response: Response) {
 }
 
 export default function CustomerVisitsPage() {
+  const t = useT();
+  const { lang } = useTheme();
   const [visits, setVisits] = useState<Visit[]>([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -195,13 +200,13 @@ export default function CustomerVisitsPage() {
   return (
     <div className="page-in customer-visits-page p-4 sm:p-6 pb-6 max-w-4xl mx-auto">
       <div className="mb-6">
-        <h1 className="font-bold text-2xl" style={{ color: 'var(--text)' }}>Visits</h1>
-        <p className="text-sm mt-1" style={{ color: 'var(--text-3)' }}>Your service visit history. Select a visit to see its services or confirm recommendations.</p>
+        <h1 className="font-bold text-2xl" style={{ color: 'var(--text)' }}>{t.visits}</h1>
+        <p className="text-sm mt-1" style={{ color: 'var(--text-3)' }}>{t.visitsHistoryDescription}</p>
       </div>
 
-      {loading ? <div className="card text-sm" style={{ color: 'var(--text-3)' }}>Loading visits…</div>
+      {loading ? <div className="card text-sm" style={{ color: 'var(--text-3)' }}>{t.loadingVisits}</div>
         : error ? <div className="card text-sm" role="alert" style={{ color: 'var(--sos)' }}>{error}</div>
-        : visits.length === 0 ? <div className="card text-sm" style={{ color: 'var(--text-3)' }}>You don’t have any visits yet.</div>
+        : visits.length === 0 ? <div className="card text-sm" style={{ color: 'var(--text-3)' }}>{t.noVisits}</div>
         : <div className="customer-visit-list space-y-3">
           {visits.map(visit => (
             <button key={visit.visitId} type="button" onClick={() => void openVisit(visit)}
@@ -211,8 +216,8 @@ export default function CustomerVisitsPage() {
               </div>
               <div className="flex-1 min-w-0">
                 <div className="font-semibold text-sm" style={{ color: 'var(--text)' }}>{visit.carCompany} {visit.carModel} · {visit.carLicencePlate}</div>
-                <div className="text-xs mt-1" style={{ color: 'var(--text-3)' }}>{visit.branchName} · {visit.serviceDate}</div>
-                <div className="text-xs mt-1 font-mono" style={{ color: 'var(--text-4)' }}>{visit.bookingReference} · {visit.serviceCount} {visit.serviceCount === 1 ? 'service' : 'services'}</div>
+                <div className="text-xs mt-1" style={{ color: 'var(--text-3)' }}>{translateBranchName(visit.branchName, lang)} · <bdi dir="ltr">{visit.serviceDate}</bdi></div>
+                <div className="text-xs mt-1" style={{ color: 'var(--text-4)' }}><bdi dir="ltr" className="font-mono">{visit.bookingReference}</bdi> · <bdi dir="ltr">{visit.serviceCount}</bdi> {lang === 'ar' ? t.service : visit.serviceCount === 1 ? t.service : t.services}</div>
               </div>
               <VisitStatusBadge status={visit.status} />
             </button>
@@ -221,32 +226,38 @@ export default function CustomerVisitsPage() {
 
       {!loading && !error && totalPages > 1 && (
         <div className="flex items-center justify-between mt-4">
-          <button className="btn btn-secondary btn-sm" onClick={() => setPage(current => Math.max(1, current - 1))} disabled={page <= 1}>Previous</button>
+          <button className="btn btn-secondary btn-sm" onClick={() => setPage(current => Math.max(1, current - 1))} disabled={page <= 1}>{t.previous}</button>
           <span className="text-xs font-mono" style={{ color: 'var(--text-3)' }}>Page {page} of {totalPages}</span>
-          <button className="btn btn-secondary btn-sm" onClick={() => setPage(current => Math.min(totalPages, current + 1))} disabled={page >= totalPages}>Next</button>
+          <button className="btn btn-secondary btn-sm" onClick={() => setPage(current => Math.min(totalPages, current + 1))} disabled={page >= totalPages}>{t.nextPage}</button>
         </div>
       )}
 
       {selected && <Modal className="visit-detail-modal" title={detail?.bookingReference ?? selected.bookingReference} onClose={() => { setSelected(null); setDetail(null); }}>
-        {detailLoading ? <div className="py-8 text-center text-sm" style={{ color: 'var(--text-3)' }}>Loading visit details…</div>
+        <div className="visit-detail-modal-content">
+        {detailLoading ? <div className="visit-detail-loading space-y-4 py-4" role="status" aria-live="polite">
+          <div className="flex items-center gap-3 text-sm" style={{ color: 'var(--text-3)' }}><span className="visit-detail-loading-spinner" aria-hidden="true" />{t.loadingVisitDetails}</div>
+          <div className="skeleton h-16 w-full" />
+          <div className="skeleton h-12 w-full" />
+          <div className="skeleton h-12 w-full" />
+        </div>
           : detailError && !detail ? <div className="py-4 text-sm" role="alert" style={{ color: 'var(--sos)' }}>{detailError}</div>
           : detail && <div key={`customer-visit-detail-${detail.visitId}`} className="visit-detail-loaded space-y-4">
             {detailError && <div className="card text-sm" role="alert" style={{ color: 'var(--sos)' }}>{detailError}</div>}
             {confirmMessage && <div className="card text-sm" role="status" style={{ color: 'var(--s-completed)' }}>{confirmMessage}</div>}
-            <div className="rounded-xl p-3 text-sm" style={{ background: 'var(--surface-2)' }}>
+            <div className="visit-detail-summary rounded-xl p-3 text-sm">
               <div className="font-semibold" style={{ color: 'var(--text)' }}>{detail.car.company} {detail.car.model} · {detail.car.licencePlate}</div>
-              <div className="mt-1" style={{ color: 'var(--text-3)' }}>{detail.branch.name} · {detail.serviceDate}</div>
+              <div className="mt-1" style={{ color: 'var(--text-3)' }}>{translateBranchName(detail.branch.name, lang)} · <bdi dir="ltr">{detail.serviceDate}</bdi></div>
               <div className="mt-2"><VisitStatusBadge status={detail.status} /></div>
             </div>
             {pendingItems.length > 0 && (
               <div className="rounded-xl px-3 py-2.5 text-xs" style={{ background: 'rgba(217,119,6,0.12)', border: '1px solid rgba(217,119,6,0.35)', color: 'var(--text-2)' }}>
-                The service team added {pendingItems.length} {pendingItems.length === 1 ? 'recommendation' : 'recommendations'} awaiting your approval below.
+                {lang === 'ar' ? `أضاف فريق الصيانة ${pendingItems.length} توصية، وهي بانتظار موافقتك أدناه.` : `The service team added ${pendingItems.length} ${pendingItems.length === 1 ? 'recommendation' : 'recommendations'} awaiting your approval below.`}
               </div>
             )}
-            <h2 className="font-semibold" style={{ color: 'var(--text)' }}>Services for this visit</h2>
-            {detail.services.length === 0 ? <p className="text-sm" style={{ color: 'var(--text-3)' }}>No services have been added to this visit yet.</p>
+            <h2 className="font-semibold" style={{ color: 'var(--text)' }}>{t.servicesForVisit}</h2>
+            {detail.services.length === 0 ? <p className="text-sm" style={{ color: 'var(--text-3)' }}>{t.noServicesVisit}</p>
               : <div className="space-y-2">{detail.services.map(service => (
-                <div className="card min-w-0" key={service.serviceId} style={{ padding: 14 }}>
+                <div className="card visit-detail-service-card min-w-0" key={service.serviceId} style={{ padding: 14 }}>
                   <div className="flex min-w-0 items-start justify-between gap-3">
                     <div className="flex min-w-0 flex-1 items-center gap-2 flex-wrap">
                       <span className="min-w-0 break-words font-semibold text-sm" style={{ color: 'var(--text)' }}>{service.product?.name ?? service.description}</span>
@@ -256,15 +267,15 @@ export default function CustomerVisitsPage() {
                   </div>
                   {service.product && service.description !== service.product.name && <p className="text-xs mt-1" style={{ color: 'var(--text-3)' }}>{service.description}</p>}
                   <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 mt-2 text-xs" style={{ color: 'var(--text-3)' }}>
-                    <span>{service.statusService}</span>
-                    <span>{service.approved ? 'Approved' : isWaitingForCustomer(detail.status) ? 'Awaiting your decision' : 'Rejected'}</span>
+                    <span>{translateStatus(service.statusService, lang)}</span>
+                    <span>{service.approved ? t.approved : isWaitingForCustomer(detail.status) ? t.awaitDecision : t.rejected}</span>
                   </div>
                   {isWaitingForCustomer(detail.status) && !service.approved && (
-                    <div className="flex gap-2 mt-3">
+                    <div className="visit-decision-actions mt-3">
                       <button type="button" onClick={() => setChoices(current => ({ ...current, [service.serviceId]: 'accept' }))}
-                        className={`btn btn-sm flex-1 ${choices[service.serviceId] === 'accept' ? 'btn-primary' : 'btn-secondary'}`}>Accept</button>
+                        className={`btn btn-sm ${choices[service.serviceId] === 'accept' ? 'btn-primary' : 'btn-secondary'}`}>{t.accept}</button>
                       <button type="button" onClick={() => setChoices(current => ({ ...current, [service.serviceId]: 'reject' }))}
-                        className={`btn btn-sm flex-1 ${choices[service.serviceId] === 'reject' ? 'btn-primary' : 'btn-secondary'}`}>Reject</button>
+                        className={`btn btn-sm ${choices[service.serviceId] === 'reject' ? 'btn-primary' : 'btn-secondary'}`}>{t.reject}</button>
                     </div>
                   )}
                 </div>
@@ -272,7 +283,7 @@ export default function CustomerVisitsPage() {
             {pendingItems.length > 0 && (
               <div className="pt-2 border-t space-y-3" style={{ borderColor: 'var(--border)' }}>
                 <div className="flex justify-between text-sm">
-                  <span style={{ color: 'var(--text-3)' }}>Approved services total</span>
+                  <span style={{ color: 'var(--text-3)' }}>{t.approvedServicesTotal}</span>
                   <strong className="font-mono" style={{ color: 'var(--primary)' }}>EGP {approvedTotal.toLocaleString()}</strong>
                 </div>
                 <button type="button" onClick={() => void submitConfirmation()}
@@ -287,6 +298,7 @@ export default function CustomerVisitsPage() {
               </div>
             )}
           </div>}
+        </div>
       </Modal>}
     </div>
   );

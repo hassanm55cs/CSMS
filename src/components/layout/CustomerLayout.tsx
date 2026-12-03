@@ -8,14 +8,22 @@ import { connectNotificationHub } from '../../utils/signalr';
 import { ROUTES } from '../../routes/paths';
 import { Icon } from '../ui/Icon';
 import { Toast } from '../ui/Toast';
+import { useT } from '../../i18n/useT';
 
 type CustomerEmergency = { status?: string };
-type NotificationMessage = { notificationId: number; visitId: number; message: string; createdAt: string; isRead: boolean; confirmationPending?: boolean; ConfirmationPending?: boolean };
-type VisitStatusChangedMessage = { visitId?: number; VisitId?: number; status?: string; Status?: string };
+type NotificationMessage = { notificationId: number; visitId: number; message: string; createdAt: string; isRead: boolean; confirmationPending?: boolean; ConfirmationPending?: boolean; visitStatus?: string; VisitStatus?: string };
+type VisitStatusChangedMessage = {
+  visitId?: number; VisitId?: number;
+  status?: string; Status?: string;
+  notificationId?: number; NotificationId?: number;
+  message?: string; Message?: string;
+  createdAt?: string; CreatedAt?: string;
+};
 type EmergencyStatusMessage = { emergencyNotificationId?: number; EmergencyNotificationId?: number; emergencyRequestId?: number; EmergencyRequestId?: number; status?: string; Status?: string; message?: string; Message?: string; createdAt?: string; CreatedAt?: string };
 
 export function CustomerLayout() {
   const navigate = useNavigate();
+  const t = useT();
   const [notificationCount, setNotificationCount] = useState(0);
   const [emergencyNotificationCount, setEmergencyNotificationCount] = useState(0);
   const [customerName, setCustomerName] = useState('');
@@ -103,6 +111,21 @@ export function CustomerLayout() {
       window.dispatchEvent(new CustomEvent('csms:visit-status-changed', {
         detail: { visitId, status },
       }));
+      const notificationId = Number(payload.notificationId ?? payload.NotificationId);
+      const message = payload.message ?? payload.Message;
+      if (status.toLowerCase() === 'completed' && notificationId && message) {
+        const notification: NotificationMessage = {
+          notificationId,
+          visitId,
+          message,
+          createdAt: payload.createdAt ?? payload.CreatedAt ?? new Date().toISOString(),
+          isRead: false,
+          confirmationPending: false,
+          visitStatus: status,
+        };
+        window.dispatchEvent(new CustomEvent('csms:notification-received', { detail: notification }));
+        window.setTimeout(() => { void refreshNotificationCount(); }, 400);
+      }
     };
     const onEmergencyUpdated = (payload: unknown) => {
       if (!payload) return;
@@ -177,14 +200,14 @@ export function CustomerLayout() {
               onClick={() => void openNotifications()}
               className="w-full flex items-center gap-3 rounded-xl border px-4 py-3 text-left transition-colors hover:bg-[var(--surface-2)]"
               style={{ background: 'var(--primary-light)', borderColor: 'color-mix(in srgb, var(--primary) 28%, var(--border))', color: 'var(--primary)' }}
-              aria-label={`${notificationCount} unread ${notificationCount === 1 ? 'notification' : 'notifications'}. Open notification page.`}
+              aria-label={`${notificationCount} ${t.unreadNotifications}.`}
             >
               <Icon name="bell" size={20} />
               <span className="min-w-0 flex-1">
-                <span className="block font-semibold text-sm">{notificationCount} unread {notificationCount === 1 ? 'notification' : 'notifications'}</span>
-                <span className="block text-xs mt-0.5" style={{ color: 'var(--text-3)' }}>Tap to review your updates</span>
+                <span className="block font-semibold text-sm">{notificationCount} {t.unreadNotifications}</span>
+                <span className="block text-xs mt-0.5" style={{ color: 'var(--text-3)' }}>{t.chooseUpdates}</span>
               </span>
-              <span className="text-sm font-semibold whitespace-nowrap">View →</span>
+              <span className="text-sm font-semibold whitespace-nowrap">{t.viewAll} →</span>
             </button>
           </div>}
           <Suspense fallback={<PageFallback />}>

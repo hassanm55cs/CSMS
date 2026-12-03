@@ -8,6 +8,7 @@ import { useT } from '../../i18n/useT';
 import { useTheme } from '../../context/ThemeContext';
 import { Icon } from '../../components/ui/Icon';
 import { authorizedFetch } from '../../utils/adminApi';
+import { translateVehicleValue } from '../../i18n/translations';
 
 type ProfileData = { fullName: string; email: string; phone: string; address: string };
 type CustomerCar = {
@@ -157,41 +158,41 @@ export default function ProfilePage() {
   return (
     <div className="page-in p-4 sm:p-6 pb-6 max-w-xl mx-auto">
       {pageError && <div className="card mb-4 text-sm" role="alert" style={{ borderColor: 'var(--sos)', color: 'var(--sos)' }}>{pageError}</div>}
-      {loading && <div className="card mb-4 text-sm" style={{ color: 'var(--text-3)' }}>Loading profile…</div>}
+      {loading && <div className="card mb-4 text-sm" style={{ color: 'var(--text-3)' }}>{t.profileLoading}</div>}
       {/* Profile card */}
       <div className="card mb-4">
         <div className="flex items-center gap-4 mb-4">
           <div className="w-16 h-16 rounded-full flex items-center justify-center text-2xl font-bold text-white flex-shrink-0"
-            style={{ background: 'var(--primary)' }} aria-label="Profile avatar">
+            style={{ background: 'var(--primary)' }} aria-label={t.profileAvatar}>
             {name[0]}
           </div>
           <div className="flex-1 min-w-0">
             <div className="font-bold text-lg" style={{ color: 'var(--text)' }}>{name}</div>
             <div className="text-sm" style={{ color: 'var(--text-3)' }}>{profile?.email ?? ''}</div>
           </div>
-          <button onClick={() => setEditMode(v => !v)} className="btn btn-ghost btn-sm" aria-label="Edit profile">
-            {editMode ? 'Cancel' : 'Edit'}
+          <button onClick={() => setEditMode(v => !v)} className="btn btn-ghost btn-sm" aria-label={t.editProfile}>
+            {editMode ? t.cancel : t.edit}
           </button>
         </div>
         {editMode ? (
           <div className="space-y-3">
-            <Field label="Full Name">
+            <Field label={t.fullName}>
               <input required maxLength={30} type="text" className="inp" value={name} onChange={e => setName(e.target.value)} />
             </Field>
-            <Field label="Phone">
+            <Field label={t.phoneLabel}>
               <input required maxLength={11} type="tel" className="inp" value={phone} onChange={e => setPhone(e.target.value)} />
             </Field>
-            <Field label="Address">
+            <Field label={t.addressLabel}>
               <input required type="text" className="inp" value={address} onChange={e => setAddress(e.target.value)} maxLength={50} />
             </Field>
             <div className="flex gap-2">
-              <button onClick={() => setEditMode(false)} className="btn btn-secondary flex-1">Cancel</button>
-              <button onClick={saveProfile} disabled={saving || !token} className="btn btn-primary flex-1">{saving ? 'Saving…' : 'Save Changes'}</button>
+              <button onClick={() => setEditMode(false)} className="btn btn-secondary flex-1">{t.cancel}</button>
+              <button onClick={saveProfile} disabled={saving || !token} className="btn btn-primary flex-1">{saving ? t.saving : t.save}</button>
             </div>
           </div>
         ) : (
           <div className="space-y-2 text-sm">
-            {[[ 'Email', profile?.email ?? '' ], [ 'Phone', phone ], [ 'Address', address ]].map(([label, value]) => (
+            {[[ t.emailLabel, profile?.email ?? '' ], [ t.phoneLabel, phone ], [ t.addressLabel, address ]].map(([label, value]) => (
               <div key={label as string} className="flex items-center gap-2" style={{ color: 'var(--text-2)' }}>
                 <span style={{ color: 'var(--text-3)' }}>{label}:</span><span className="font-medium">{value}</span>
               </div>
@@ -207,8 +208,8 @@ export default function ProfilePage() {
           <button onClick={() => setShowAddCar(true)} disabled={loading || !token} className="btn btn-primary btn-sm">+ {t.addCar}</button>
         </div>
         {cars.length === 0 ? (
-          loading ? <div className="text-sm" style={{ color: 'var(--text-3)' }}>Loading cars…</div> :
-          <EmptyState icon="" title="No cars yet" desc="Add your car to start booking services." />
+          loading ? <div className="text-sm" style={{ color: 'var(--text-3)' }}>{t.loadingCars}</div> :
+          <EmptyState icon="" title={t.noCars} desc={t.addCarBooking} />
         ) : (
           <div className="space-y-3">
             {cars.map(car => (
@@ -217,10 +218,10 @@ export default function ProfilePage() {
                 <div className="flex-1 min-w-0">
                   <div className="font-semibold text-sm" style={{ color: 'var(--text)' }}>{car.carCompany} {car.model} ({car.manufactureDate?.slice(0, 4)})</div>
                   <div className="text-xs font-mono mt-0.5" style={{ color: 'var(--text-3)' }}>{car.licencePlate}</div>
-                  <div className="text-xs mt-1" style={{ color: 'var(--text-4)' }}>{car.color} · {enumLabel(car.fuelType, fuelNames)} · {car.currentKm.toLocaleString()} km · {enumLabel(car.engineType, engineNames)}</div>
+                  <div className="text-xs mt-1" style={{ color: 'var(--text-4)' }}>{translateVehicleValue(car.color, lang)} · {translateVehicleValue(enumLabel(car.fuelType, fuelNames), lang)} · {car.currentKm.toLocaleString()} {t.kilometres} · {translateVehicleValue(enumLabel(car.engineType, engineNames), lang)}</div>
                 </div>
                 <div className="flex gap-1">
-                  <button onClick={() => deleteCar(car.licencePlate)} className="btn btn-ghost btn-sm" aria-label={`Delete ${car.licencePlate}`} title="Delete car">×</button>
+                  <button onClick={() => deleteCar(car.licencePlate)} className="btn btn-ghost btn-sm" aria-label={`${t.deleteCar} ${car.licencePlate}`} title={t.deleteCar}>×</button>
                 </div>
               </div>
             ))}
@@ -230,12 +231,12 @@ export default function ProfilePage() {
 
       {/* Preferences */}
       <div className="card mb-4">
-        <h2 className="font-bold text-base mb-4" style={{ color: 'var(--text)' }}>Preferences</h2>
+        <h2 className="font-bold text-base mb-4" style={{ color: 'var(--text)' }}>{t.preferences}</h2>
         <div className="space-y-4">
           {[
-            { label: 'Dark Mode', desc: 'Switch between light and dark theme', checked: dark, onChange: toggleDark },
-            { label: 'Arabic Language (RTL)', desc: 'Switch to Arabic interface', checked: lang === 'ar', onChange: toggleLang },
-            { label: 'Email Notifications', desc: 'Receive booking confirmations', checked: true, onChange: () => {} },
+            { label: t.darkMode, desc: t.darkModeDesc, checked: dark, onChange: toggleDark },
+            { label: t.arabicLanguage, desc: t.arabicLanguageDesc, checked: lang === 'ar', onChange: toggleLang },
+            { label: t.emailNotifications, desc: t.emailNotificationsDesc, checked: true, onChange: () => {} },
           ].map(item => (
             <div key={item.label} className="flex items-center justify-between">
               <div>
@@ -257,34 +258,34 @@ export default function ProfilePage() {
       {/* Sign out */}
       <button className="btn btn-secondary w-full" style={{ color: 'var(--sos)', borderColor: 'var(--sos)' }}
         onClick={logout}>
-        Sign Out
+        {t.signOut}
       </button>
 
       {showAddCar && (
         <Modal title={t.addCar} onClose={() => setShowAddCar(false)}>
           <form onSubmit={addCar} className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Make"><input required maxLength={35} type="text" className="inp" value={newBrand} onChange={e => setNewBrand(e.target.value)} placeholder="Toyota" /></Field>
-              <Field label="Model"><input required maxLength={20} type="text" className="inp" value={newModel} onChange={e => setNewModel(e.target.value)} placeholder="Camry" /></Field>
+              <Field label={t.make}><input required maxLength={35} type="text" className="inp" value={newBrand} onChange={e => setNewBrand(e.target.value)} placeholder="Toyota" /></Field>
+              <Field label={t.model}><input required maxLength={20} type="text" className="inp" value={newModel} onChange={e => setNewModel(e.target.value)} placeholder="Camry" /></Field>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Manufacture year"><input required type="number" className="inp" value={newYear} onChange={e => setNewYear(e.target.value)} placeholder="2022" min="1900" max={new Date().getFullYear()} /></Field>
-              <Field label="Plate Number"><input required maxLength={6} type="text" className="inp" value={newPlate} onChange={e => setNewPlate(e.target.value)} placeholder="ABC123" /></Field>
+              <Field label={t.yearOfManufacture}><input required type="number" className="inp" value={newYear} onChange={e => setNewYear(e.target.value)} placeholder="2022" min="1900" max={new Date().getFullYear()} /></Field>
+              <Field label={t.plateNumber}><input required maxLength={6} type="text" className="inp" value={newPlate} onChange={e => setNewPlate(e.target.value)} placeholder="ABC123" /></Field>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Color"><input required maxLength={20} type="text" className="inp" value={newColor} onChange={e => setNewColor(e.target.value)} placeholder="Black" /></Field>
-              <Field label="Cylinders"><input required min="1" type="number" className="inp" value={newCylinders} onChange={e => setNewCylinders(e.target.value)} /></Field>
+              <Field label={t.color}><input required maxLength={20} type="text" className="inp" value={newColor} onChange={e => setNewColor(e.target.value)} placeholder={lang === 'ar' ? 'أسود' : 'Black'} /></Field>
+              <Field label={t.cylinders}><input required min="1" type="number" className="inp" value={newCylinders} onChange={e => setNewCylinders(e.target.value)} /></Field>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Fuel type"><select className="inp" value={newFuel} onChange={e => setNewFuel(e.target.value)}><option>Gasoline</option><option>Diesel</option><option>Electric</option><option>Hybrid</option></select></Field>
-              <Field label="Engine type"><select className="inp" value={newEngine} onChange={e => setNewEngine(e.target.value)}><option value="NaturallyAspirated">Naturally aspirated</option><option value="Turbocharged">Turbocharged</option><option value="Supercharged">Supercharged</option></select></Field>
+              <Field label={t.fuelType}><select className="inp" value={newFuel} onChange={e => setNewFuel(e.target.value)}><option value="Gasoline">{t.gasoline}</option><option value="Diesel">{t.diesel}</option><option value="Electric">{t.electric}</option><option value="Hybrid">{t.hybrid}</option></select></Field>
+              <Field label={t.engineType}><select className="inp" value={newEngine} onChange={e => setNewEngine(e.target.value)}><option value="NaturallyAspirated">{t.naturallyAspirated}</option><option value="Turbocharged">{t.turbocharged}</option><option value="Supercharged">{t.supercharged}</option></select></Field>
             </div>
             <div>
-              <Field label="Current mileage (km)"><input required min="0" type="number" className="inp" value={newKm} onChange={e => setNewKm(e.target.value)} /></Field>
+              <Field label={t.currentMileage}><input required min="0" type="number" className="inp" value={newKm} onChange={e => setNewKm(e.target.value)} /></Field>
             </div>
             <div className="flex gap-3 mt-4">
-              <button type="button" onClick={() => setShowAddCar(false)} className="btn btn-secondary flex-1">Cancel</button>
-              <button type="submit" disabled={saving} className="btn btn-primary flex-1">{saving ? 'Adding…' : 'Add Car'}</button>
+              <button type="button" onClick={() => setShowAddCar(false)} className="btn btn-secondary flex-1">{t.cancel}</button>
+              <button type="submit" disabled={saving} className="btn btn-primary flex-1">{saving ? t.adding : t.addCarAction}</button>
             </div>
           </form>
         </Modal>

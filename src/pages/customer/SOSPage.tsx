@@ -3,6 +3,9 @@ import { useSearchParams } from 'react-router-dom';
 import { Field } from '../../components/ui/Field';
 import { RouteMap } from '../../components/maps/RouteMap';
 import { SOS_PROBLEM_TYPES } from '../../data/mock-data';
+import { useTheme } from '../../context/ThemeContext';
+import { useT } from '../../i18n/useT';
+import { translateBranchName } from '../../i18n/translations';
 import { adminApi, unwrapList } from '../../utils/adminApi';
 
 type Coordinates = { latitude: number; longitude: number };
@@ -41,6 +44,8 @@ function normalizeStatus(status?: string): string {
 }
 
 export default function SOSPage() {
+  const { lang } = useTheme();
+  const t = useT();
   const [searchParams] = useSearchParams();
   const requestedEmergencyId = Number(searchParams.get('requestId')) || null;
   const [step, setStep] = useState<'pick' | 'location' | 'tracking'>('pick');
@@ -215,11 +220,11 @@ export default function SOSPage() {
   };
 
   const statusSteps = [
-    { id: 'requested', label: 'Help Requested', detail: 'Sent to nearest branch drivers…' },
-    { id: 'assigned', label: 'Driver Accepted', detail: 'A tow truck driver has accepted your request' },
-    { id: 'ontheway', label: 'On the Way', detail: 'Tow truck is heading to your location' },
-    { id: 'arrived', label: 'Arrived', detail: 'Driver has reached your location' },
-    { id: 'completed', label: 'Completed', detail: 'Emergency assistance finished' },
+    { id: 'requested', label: t.sosHelpRequested, detail: lang === 'ar' ? 'تم إرسال الطلب إلى سائقي أقرب فرع…' : 'Sent to nearest branch drivers…' },
+    { id: 'assigned', label: t.sosDriverAccepted, detail: lang === 'ar' ? 'وافق سائق السطحة على طلبك' : 'A tow truck driver has accepted your request' },
+    { id: 'ontheway', label: t.sosOnTheWay, detail: lang === 'ar' ? 'السطحة في طريقها إلى موقعك' : 'Tow truck is heading to your location' },
+    { id: 'arrived', label: t.sosArrived, detail: lang === 'ar' ? 'وصل السائق إلى موقعك' : 'Driver has reached your location' },
+    { id: 'completed', label: t.completed, detail: lang === 'ar' ? 'انتهت المساعدة الطارئة' : 'Emergency assistance finished' },
   ];
 
   if (step === 'tracking' && activeRequest) {
@@ -234,37 +239,39 @@ export default function SOSPage() {
       <div className="page-in p-4 sm:p-6 pb-6 max-w-2xl mx-auto">
         <div className="text-center mb-5">
           <h1 className="font-bold text-xl" style={{ color: 'var(--text)' }}>
-            {isCancelled ? 'Request Cancelled' : isCompleted ? 'Assistance Completed' : 'Live Emergency Tracking'}
+            {isCancelled ? t.sosRequestCancelled : isCompleted ? t.sosAssistanceCompleted : t.sosLiveTracking}
           </h1>
           <p className="text-sm mt-1 font-mono" style={{ color: 'var(--text-3)' }}>
             Request #{activeRequest.emergencyRequestId} · {activeRequest.carLicencePlate}
-            {activeRequest.branch?.branchName ? ` · Nearest branch: ${activeRequest.branch.branchName}` : ''}
+            {activeRequest.branch?.branchName ? ` · ${lang === 'ar' ? 'أقرب فرع:' : 'Nearest branch:'} ${translateBranchName(activeRequest.branch.branchName, lang)}` : ''}
           </p>
         </div>
 
         <div className="mb-5">
           <RouteMap
             height={280}
+            showTrackingLegend
             destination={{
               latitude: activeRequest.latitude,
               longitude: activeRequest.longitude,
-              label: `Your Car (${activeRequest.carLicencePlate})`,
+              label: lang === 'ar' ? 'موقعك' : 'Your location',
             }}
             origin={
               activeRequest.driverLocation
                 ? {
                     latitude: activeRequest.driverLocation.latitude,
                     longitude: activeRequest.driverLocation.longitude,
-                    label: activeRequest.driver?.fullName ? `Driver: ${activeRequest.driver.fullName}` : 'Tow Truck',
+                    label: activeRequest.driver?.fullName ? `${lang === 'ar' ? 'السائق:' : 'Driver:'} ${activeRequest.driver.fullName}` : (lang === 'ar' ? 'سطحة' : 'Tow Truck'),
                   }
                 : null
             }
+            showTurnByTurn
             branch={
               activeRequest.branch?.latitude != null && activeRequest.branch?.longitude != null
                 ? {
                     latitude: activeRequest.branch.latitude,
                     longitude: activeRequest.branch.longitude,
-                    label: activeRequest.branch.branchName,
+                    label: translateBranchName(activeRequest.branch.branchName, lang),
                   }
                 : null
             }
@@ -272,12 +279,12 @@ export default function SOSPage() {
           {!isCompleted && !isCancelled && (
             <p className="text-xs mt-2" role="status" style={{ color: 'var(--text-3)' }}>
               {driverLocationIsFresh
-                ? 'Live driver location is shown on the map and updates automatically.'
+                ? t.liveDriverOnMap
                 : activeRequest.driverLocation
-                  ? `Showing the driver’s last reported location${lastUpdatedAt ? ` · updated ${Math.max(0, Math.floor((Date.now() - lastUpdatedAt) / 1000))} sec ago` : ''}.`
+                  ? `${t.driverLastLocation}${lastUpdatedAt ? ` · ${lang === 'ar' ? 'آخر تحديث منذ' : 'updated'} ${Math.max(0, Math.floor((Date.now() - lastUpdatedAt) / 1000))} ${lang === 'ar' ? 'ثانية' : 'sec ago'}` : ''}.`
                   : activeRequest.driver
-                    ? 'Driver assigned. Waiting for GPS; the driver needs to open dispatch and allow location access.'
-                  : 'Live driver tracking will appear here after a driver accepts your request.'}
+                    ? t.driverWaitingGps
+                  : t.driverTrackingPending}
             </p>
           )}
         </div>
@@ -285,22 +292,22 @@ export default function SOSPage() {
         {activeRequest.driver && (
           <div className="card mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div className="text-xs" style={{ color: 'var(--text-3)' }}>Assigned Tow Driver</div>
+              <div className="text-xs" style={{ color: 'var(--text-3)' }}>{t.assignedTowDriver}</div>
               <div className="font-semibold text-sm" style={{ color: 'var(--text)' }}>{activeRequest.driver.fullName}</div>
               {activeRequest.truck && (
                 <div className="text-xs font-mono mt-0.5" style={{ color: 'var(--text-3)' }}>
-                  Truck: {activeRequest.truck.truckCompany} {activeRequest.truck.truckModel} ({activeRequest.truck.licencePlate})
+                  {lang === 'ar' ? 'السيارة:' : 'Truck:'} {activeRequest.truck.truckCompany} {activeRequest.truck.truckModel} ({activeRequest.truck.licencePlate})
                 </div>
               )}
               {activeRequest.etaMinutes != null && !isCompleted && !isCancelled && (
                 <div className="text-xs mt-0.5" style={{ color: 'var(--primary)' }}>
-                  Estimated arrival: {activeRequest.etaMinutes === 0 ? 'Arrived' : `~${activeRequest.etaMinutes} min`}
+                  {t.estimatedArrival}: {activeRequest.etaMinutes === 0 ? t.sosArrived : `~${activeRequest.etaMinutes} ${lang === 'ar' ? 'دقيقة' : 'min'}`}
                 </div>
               )}
             </div>
             {activeRequest.driver.phoneNumber && (
               <a href={`tel:${activeRequest.driver.phoneNumber}`} className="btn btn-primary btn-sm">
-                Call {activeRequest.driver.phoneNumber}
+                {t.callDriver} {activeRequest.driver.phoneNumber}
               </a>
             )}
           </div>
@@ -343,7 +350,7 @@ export default function SOSPage() {
               disabled={cancelling}
               onClick={() => void cancelRequest()}
             >
-              {cancelling ? 'Cancelling…' : 'Cancel Request'}
+              {cancelling ? t.cancelling : t.cancelRequest}
             </button>
           ) : (
             <button
@@ -354,7 +361,7 @@ export default function SOSPage() {
                 setStep('pick');
               }}
             >
-              New Emergency Request
+              {t.newEmergencyRequest}
             </button>
           )}
         </div>
@@ -365,10 +372,10 @@ export default function SOSPage() {
   if (step === 'location') {
     return (
       <div className="page-in p-4 sm:p-6 pb-6 max-w-xl mx-auto">
-        <button onClick={() => setStep('pick')} className="btn btn-ghost btn-sm mb-4">← Back</button>
-        <h1 className="font-bold text-xl mb-2" style={{ color: 'var(--text)' }}>Confirm Your Location</h1>
+        <button onClick={() => setStep('pick')} className="btn btn-ghost btn-sm mb-4">← {t.back}</button>
+        <h1 className="font-bold text-xl mb-2" style={{ color: 'var(--text)' }}>{t.confirmLocation}</h1>
         <p className="text-sm mb-4" style={{ color: 'var(--text-3)' }}>
-          Problem: <strong style={{ color: 'var(--text)' }}>{problem?.label}</strong> — your request will be sent directly to drivers at the nearest branch.
+          {t.problemLabel} <strong style={{ color: 'var(--text)' }}>{problem ? (lang === 'ar' ? problem.labelAr : problem.label) : ''}</strong> — {t.nearestBranchDrivers}
         </p>
 
         <div className="mb-4">
@@ -382,15 +389,15 @@ export default function SOSPage() {
             }}
           />
           <p className="text-xs mt-1.5" style={{ color: 'var(--text-4)' }}>
-            Tip: You can also click anywhere on the map to adjust your pin.
+            {t.mapAdjustPin}
           </p>
         </div>
 
         <div className="space-y-3">
           {cars.length > 0 ? (
-            <Field label="Select your car">
+            <Field label={t.selectYourCar}>
               <select className="inp" value={carPlate} onChange={e => setCarPlate(e.target.value)}>
-                <option value="">Choose a car</option>
+                <option value="">{t.chooseCar}</option>
                 {cars.map(car => {
                   const plate = car.licencesPlate ?? car.licencePlate ?? '';
                   return (
@@ -402,30 +409,30 @@ export default function SOSPage() {
               </select>
             </Field>
           ) : (
-            <Field label="Registered car license plate">
+            <Field label={t.registeredPlate}>
               <input
                 className="inp"
                 value={carPlate}
                 onChange={e => setCarPlate(e.target.value)}
-                placeholder="Enter the plate on your account"
+                placeholder={lang === 'ar' ? 'أدخل رقم اللوحة المسجل في حسابك' : 'Enter the plate on your account'}
                 maxLength={6}
               />
             </Field>
           )}
 
-          <Field label="Additional notes (optional)">
+          <Field label={t.additionalNotes}>
             <input
               className="inp"
               value={description}
               onChange={e => setDescription(e.target.value)}
-              placeholder="Landmark, lane, or extra details for the tow driver"
+              placeholder={lang === 'ar' ? 'معلم قريب أو شارع أو تفاصيل إضافية للسائق' : 'Landmark, lane, or extra details for the tow driver'}
             />
           </Field>
         </div>
 
         <div className="flex items-center justify-between gap-3 mt-3 mb-4">
           <p className="text-xs" style={{ color: locationError ? 'var(--sos)' : 'var(--text-3)' }} role="status">
-            {locationError || (coordinates ? `Selected: ${coordinates.latitude.toFixed(5)}, ${coordinates.longitude.toFixed(5)}` : 'Allow GPS or tap on the map.')}
+            {locationError || (coordinates ? `${t.locationSelected} ${coordinates.latitude.toFixed(5)}, ${coordinates.longitude.toFixed(5)}` : t.allowGpsOrTap)}
           </p>
           <button
             type="button"
@@ -433,7 +440,7 @@ export default function SOSPage() {
             disabled={locationState === 'loading'}
             className="btn btn-secondary btn-sm flex-shrink-0"
           >
-            {locationState === 'loading' ? 'Locating…' : coordinates ? 'Use My GPS' : 'Get GPS'}
+            {locationState === 'loading' ? t.locating : coordinates ? t.useMyGps : t.getGps}
           </button>
         </div>
 
@@ -445,7 +452,7 @@ export default function SOSPage() {
           className="btn btn-sos btn-xl w-full sos-pulse"
           style={{ fontSize: '18px', fontWeight: 800 }}
         >
-          {sending ? 'Sending request…' : 'REQUEST TOW TRUCK'}
+          {sending ? t.requestSent : t.requestTowTruck}
         </button>
       </div>
     );
@@ -454,8 +461,8 @@ export default function SOSPage() {
   return (
     <div className="page-in p-4 sm:p-6 pb-6 max-w-xl mx-auto">
       <div className="text-center mb-6">
-        <h1 className="font-bold text-2xl" style={{ color: 'var(--text)' }}>Emergency Assistance</h1>
-        <p className="text-sm mt-1" style={{ color: 'var(--text-3)' }}>What&apos;s the problem? Tap to select and share your location.</p>
+        <h1 className="font-bold text-2xl" style={{ color: 'var(--text)' }}>{t.emergencyAssistance}</h1>
+          <p className="text-sm mt-1" style={{ color: 'var(--text-3)' }}>{t.sosSelectProblem}</p>
       </div>
       <div className="grid grid-cols-2 gap-3 mb-6">
         {SOS_PROBLEM_TYPES.map(p => (
@@ -468,18 +475,18 @@ export default function SOSPage() {
             }}
             className="card card-hover text-left flex flex-col gap-2 transition-all active:scale-95"
             style={{ minHeight: 96, cursor: 'pointer', borderWidth: '2px' }}
-            aria-label={p.label}
+            aria-label={lang === 'ar' ? p.labelAr : p.label}
           >
             <span className="text-3xl">{p.icon}</span>
             <div>
-              <div className="font-bold text-sm" style={{ color: 'var(--text)' }}>{p.label}</div>
-              <div className="text-xs mt-0.5" style={{ color: 'var(--text-3)' }}>{p.desc}</div>
+              <div className="font-bold text-sm" style={{ color: 'var(--text)' }}>{lang === 'ar' ? p.labelAr : p.label}</div>
+              <div className="text-xs mt-0.5" style={{ color: 'var(--text-3)' }}>{lang === 'ar' ? p.descAr : p.desc}</div>
             </div>
           </button>
         ))}
       </div>
       <div className="card text-center" style={{ background: 'var(--sos-light)' }}>
-        <p className="text-sm font-semibold" style={{ color: 'var(--sos)' }}>24/7 Emergency Hotline</p>
+        <p className="text-sm font-semibold" style={{ color: 'var(--sos)' }}>{t.sosHotline}</p>
         <a href="tel:+201001234567" className="text-xl font-bold font-mono block mt-1" style={{ color: 'var(--sos)' }}>+20 100 123 4567</a>
       </div>
     </div>

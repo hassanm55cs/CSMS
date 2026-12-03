@@ -1,3 +1,6 @@
+import { useTheme } from '../../context/ThemeContext';
+import { translateStatus } from '../../i18n/translations';
+
 const VISIT_STATUS_META: Record<string, { label: string; color: string; bg: string }> = {
   requested: { label: 'Requested', color: '#2563EB', bg: 'rgba(37,99,235,0.1)' },
   underdiagnosis: { label: 'Under diagnosis', color: '#D97706', bg: 'rgba(217,119,6,0.1)' },
@@ -16,10 +19,13 @@ const VISIT_STATUS_META: Record<string, { label: string; color: string; bg: stri
 };
 
 export function VisitStatusBadge({ status }: { status: string }) {
+  const { lang } = useTheme();
   const key = status.toLowerCase().replace(/[^a-z-]/g, '');
-  const m = VISIT_STATUS_META[key] ?? { label: status || 'Unknown', color: '#6B7280', bg: 'rgba(107,114,128,0.1)' };
+  const meta = VISIT_STATUS_META[key] ?? { label: status || 'Unknown', color: '#6B7280', bg: 'rgba(107,114,128,0.1)' };
+  const m = { ...meta, label: lang === 'ar' ? translateStatus(meta.label, lang) : meta.label };
   return (
     <span className="px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap"
       style={{ background: m.bg, color: m.color }}>{m.label}</span>
   );
 }
+

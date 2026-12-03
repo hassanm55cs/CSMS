@@ -16,7 +16,7 @@ export function BottomNav({ showRentals }: { showRentals: boolean }) {
     { path: ROUTES.customer.profile,      icon: 'user', label: t.profile },
   ];
   return (
-    <nav className="bottom-nav md:hidden" aria-label="Main navigation">
+    <nav className="bottom-nav md:hidden" aria-label={t.mainNavigation}>
       {tabs.map(tab => (
         <button key={tab.path} onClick={() => navigate(tab.path)}
           className={`nav-tab ${tab.isSos ? 'sos' : ''} ${isActivePath(pathname, tab.path) && !tab.isSos ? 'active' : ''}`}

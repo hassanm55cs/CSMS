@@ -1,12 +1,15 @@
+import { useT } from '../../i18n/useT';
+
 export function SidebarToggle({ open, onToggle, className = '' }: { open: boolean; onToggle: () => void; className?: string }) {
+  const t = useT();
   return (
     <button
       type="button"
       className={`sliding-sidebar-mark ${className}`}
       onClick={event => { event.stopPropagation(); onToggle(); }}
-      aria-label={open ? 'Collapse navigation sidebar' : 'Expand navigation sidebar'}
+      aria-label={open ? t.collapseSidebar : t.expandSidebar}
       aria-expanded={open}
-      title={open ? 'Collapse sidebar' : 'Expand sidebar'}
+      title={open ? t.collapseSidebar : t.expandSidebar}
     >
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <rect x="3.5" y="4" width="17" height="16" rx="3" />

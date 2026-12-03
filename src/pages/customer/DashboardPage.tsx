@@ -7,6 +7,8 @@ import { useT } from '../../i18n/useT';
 import { Icon } from '../../components/ui/Icon';
 import { Modal } from '../../components/ui/Modal';
 import { authorizedFetch } from '../../utils/adminApi';
+import { useTheme } from '../../context/ThemeContext';
+import { translateBranchName, translateVehicleValue } from '../../i18n/translations';
 
 type CustomerCar = {
   licencePlate: string; color: string; fuelType: string | number;
@@ -37,6 +39,7 @@ const fuelLabel = (value: string | number) => typeof value === 'number' ? fuelNa
 export default function DashboardPage() {
   const navigate = useNavigate();
   const { showRentals } = useOutletContext<{ showRentals: boolean }>();
+  const { lang } = useTheme();
   const t = useT();
   const [loading, setLoading] = useState(true);
   useEffect(() => { const t = setTimeout(() => setLoading(false), 1000); return () => clearTimeout(t); }, []);
@@ -60,7 +63,7 @@ export default function DashboardPage() {
     const loadCars = async () => {
       const token = localStorage.getItem('csms.token');
       if (!token) {
-        setCarsError('Sign in with a customer account to view your cars.');
+        setCarsError(t.signInCustomerViewCars);
         setCarsLoading(false);
         return;
       }
@@ -219,7 +222,7 @@ export default function DashboardPage() {
               {greeting}{customerName && <><span>, </span><span className="customer-name-reveal">{customerName}</span></>}
             </h1>
             <p className="text-sm mt-0.5" style={{ color: 'var(--text-3)' }}>
-              {new Date().toLocaleDateString('en-EG', { weekday: 'long', month: 'long', day: 'numeric' })}
+              {new Date().toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-EG', { weekday: 'long', month: 'long', day: 'numeric' })}
             </p>
           </>
         )}
@@ -230,9 +233,9 @@ export default function DashboardPage() {
         <h2 className="font-semibold text-sm mb-3" style={{ color: 'var(--text-3)' }}>{t.quickActions.toUpperCase()}</h2>
         <div className={`grid ${showRentals ? 'grid-cols-3' : 'grid-cols-2'} gap-3`}>
           {[
-            { to: ROUTES.customer.bookService, icon: 'wrench', label: t.bookService, bg: 'var(--primary)', desc: 'Schedule maintenance' },
-            ...(showRentals ? [{ to: ROUTES.customer.rentals, icon: 'car', label: t.rentACar, bg: 'var(--rent-action)', desc: 'Browse fleet' }] : []),
-            { to: ROUTES.customer.sos,          icon: 'alert', label: t.sos,         bg: 'var(--sos)',     desc: 'Get help now', isSos: true },
+            { to: ROUTES.customer.bookService, icon: 'wrench', label: t.bookService, bg: 'var(--primary)', desc: t.scheduleMaintenance },
+            ...(showRentals ? [{ to: ROUTES.customer.rentals, icon: 'car', label: t.rentACar, bg: 'var(--rent-action)', desc: t.browseFleet }] : []),
+            { to: ROUTES.customer.sos,          icon: 'alert', label: t.sos,         bg: 'var(--sos)',     desc: t.getHelpNow, isSos: true },
           ].map(item => (
             <button key={item.to} onClick={() => navigate(item.to)}
               className={`dashboard-quick-action ${item.to === ROUTES.customer.sos ? 'dashboard-quick-action--sos' : item.to === ROUTES.customer.rentals ? 'dashboard-quick-action--rent' : ''}`}>
@@ -248,16 +251,16 @@ export default function DashboardPage() {
       <div className="mb-6">
         <div className="flex items-center justify-between mb-3">
           <h2 className="font-semibold text-sm" style={{ color: 'var(--text-3)' }}>{t.upcomingServices.toUpperCase()}</h2>
-          <button onClick={() => navigate(ROUTES.customer.bookService)} className="text-xs font-semibold" style={{ color: 'var(--primary)' }}>Book service</button>
+          <button onClick={() => navigate(ROUTES.customer.bookService)} className="text-xs font-semibold" style={{ color: 'var(--primary)' }}>{t.bookServiceAction}</button>
         </div>
         {carsLoading || scheduleLoading ? (
           <div className="space-y-3">{[1,2].map(i => <div key={i} className="card"><Skel h="56px" /></div>)}</div>
         ) : carsError || scheduleError ? (
           <div className="card text-sm" role="alert" style={{ color: 'var(--text-3)' }}>{carsError || scheduleError}</div>
         ) : cars.length === 0 ? (
-          <div className="card text-sm" style={{ color: 'var(--text-3)' }}>Add a car with its current mileage to see upcoming services.</div>
+          <div className="card text-sm" style={{ color: 'var(--text-3)' }}>{t.addMileageToSeeServices}</div>
         ) : upcomingServices.length === 0 ? (
-          <div className="card text-sm" style={{ color: 'var(--text-3)' }}>No service interval is scheduled beyond your cars’ current mileage.</div>
+          <div className="card text-sm" style={{ color: 'var(--text-3)' }}>{t.noScheduledService}</div>
         ) : <div className="space-y-3">{upcomingServices.map(({ car, schedule, nextDueKm, kilometresRemaining }) => (
           <button key={`${car.licencePlate}-${schedule.serviceByKmId}`} onClick={() => navigate(ROUTES.customer.bookService)}
             className="card card-hover w-full text-left flex items-center gap-4">
@@ -267,11 +270,11 @@ export default function DashboardPage() {
             <div className="flex-1 min-w-0">
               <div className="font-semibold text-sm" style={{ color: 'var(--text)' }}>{schedule.products.map(product => product.name).join(', ') || schedule.description}</div>
               <div className="text-xs mt-0.5" style={{ color: 'var(--text-3)' }}>{car.carCompany} {car.model} · {car.licencePlate}</div>
-              <div className="text-xs mt-0.5 font-mono" style={{ color: 'var(--text-4)' }}>Due at {nextDueKm.toLocaleString()} km</div>
-              <div className="text-xs mt-1 font-semibold" style={{ color: 'var(--primary)' }}>Service price · EGP {(schedule.price ?? schedule.products.reduce((total, product) => total + product.price, 0)).toLocaleString()}</div>
+              <div className="text-xs mt-0.5 font-mono" style={{ color: 'var(--text-4)' }}>{t.dueAt} {nextDueKm.toLocaleString()} {t.kilometres}</div>
+              <div className="text-xs mt-1 font-semibold" style={{ color: 'var(--primary)' }}>{t.servicePrice} · EGP {(schedule.price ?? schedule.products.reduce((total, product) => total + product.price, 0)).toLocaleString()}</div>
             </div>
             <span className="text-xs font-semibold text-right flex-shrink-0" style={{ color: 'var(--primary)' }}>
-              In {kilometresRemaining.toLocaleString()} km
+              {t.inDistance} {kilometresRemaining.toLocaleString()} {t.kilometres}
             </span>
           </button>
         ))}</div>}
@@ -290,7 +293,7 @@ export default function DashboardPage() {
         ) : carsError ? (
           <div className="card text-sm" role="alert" style={{ color: 'var(--text-3)' }}>{carsError}</div>
         ) : cars.length === 0 ? (
-          <div className="card text-sm" style={{ color: 'var(--text-3)' }}>No cars added yet. Add your car from your profile.</div>
+          <div className="card text-sm" style={{ color: 'var(--text-3)' }}>{t.noCarsAdded}</div>
         ) : (
           <div className="grid sm:grid-cols-2 gap-3">
             {cars.map(car => (
@@ -301,7 +304,7 @@ export default function DashboardPage() {
                 <div className="min-w-0">
                   <div className="font-semibold text-sm" style={{ color: 'var(--text)' }}>{car.carCompany} {car.model} · {car.manufactureDate?.slice(0, 4)}</div>
                   <div className="text-xs mt-0.5 font-mono" style={{ color: 'var(--text-3)' }}>{car.licencePlate}</div>
-                  <div className="text-xs mt-0.5" style={{ color: 'var(--text-4)' }}>{car.color} · {fuelLabel(car.fuelType)} · {car.currentKm.toLocaleString()} km</div>
+                  <div className="text-xs mt-0.5" style={{ color: 'var(--text-4)' }}>{translateVehicleValue(car.color, lang)} · {translateVehicleValue(fuelLabel(car.fuelType), lang)} · <bdi dir="ltr">{car.currentKm.toLocaleString()}</bdi> {t.kilometres}</div>
                 </div>
               </div>
             ))}
@@ -317,22 +320,22 @@ export default function DashboardPage() {
         ) : activityError ? (
           <div className="card text-sm" role="alert" style={{ color: 'var(--text-3)' }}>{activityError}</div>
         ) : activity.length === 0 ? (
-          <div className="card text-sm" style={{ color: 'var(--text-3)' }}>No previous visits yet.</div>
+          <div className="card text-sm" style={{ color: 'var(--text-3)' }}>{t.noPreviousVisits}</div>
         ) : (
           <div className="customer-visit-list space-y-3">
           {activity.map(item => (
             <button type="button" key={item.visitId} onClick={() => void openVisit(item)}
               className="card card-hover customer-visit-card w-full min-w-0 text-left flex items-center gap-3 p-4"
-              aria-label={`View services for ${item.bookingReference}`}>
+              aria-label={`${t.viewVisitServices} ${item.bookingReference}`}>
               <div className="customer-visit-card-icon w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ color: 'var(--primary)' }}>
                 <Icon name="wrench" size={17} />
               </div>
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium" style={{ color: 'var(--text)' }}>
-                  {item.serviceCount} {item.serviceCount === 1 ? 'service' : 'services'} · {item.carCompany} {item.carModel}
+                  <bdi dir="ltr">{item.serviceCount}</bdi> {lang === 'ar' ? t.service : item.serviceCount === 1 ? t.service : t.services} · {item.carCompany} {item.carModel}
                 </div>
-                <div className="text-xs" style={{ color: 'var(--text-3)' }}>{item.branchName} · {item.carLicencePlate}</div>
-                <div className="text-xs font-mono mt-0.5" style={{ color: 'var(--text-4)' }}>{item.serviceDate} · {item.bookingReference}</div>
+                  <div className="text-xs" style={{ color: 'var(--text-3)' }}>{translateBranchName(item.branchName, lang)} · <bdi dir="ltr">{item.carLicencePlate}</bdi></div>
+                <div className="text-xs mt-0.5" style={{ color: 'var(--text-4)' }}><bdi dir="ltr" className="font-mono">{item.serviceDate} · {item.bookingReference}</bdi></div>
               </div>
               <div className="text-right"><Badge status={activityStatus(item.status)} /></div>
             </button>
@@ -342,16 +345,16 @@ export default function DashboardPage() {
       </div>
       {selectedVisit && (
         <Modal title={`Visit ${visitDetail?.bookingReference ?? selectedVisit.bookingReference}`} onClose={() => { setSelectedVisit(null); setVisitDetail(null); }}>
-          {detailLoading ? <div className="py-8 text-center text-sm" style={{ color: 'var(--text-3)' }}>Loading visit services…</div>
+          {detailLoading ? <div className="py-8 text-center text-sm" style={{ color: 'var(--text-3)' }}>{t.loadingVisitServices}</div>
             : detailError ? <div className="py-4 text-sm" role="alert" style={{ color: 'var(--sos)' }}>{detailError}</div>
             : visitDetail && <div className="space-y-4">
               <div className="rounded-xl p-3 text-sm" style={{ background: 'var(--surface-2)' }}>
                 <div className="font-semibold" style={{ color: 'var(--text)' }}>{visitDetail.car.company} {visitDetail.car.model} · {visitDetail.car.licencePlate}</div>
-                <div className="mt-1" style={{ color: 'var(--text-3)' }}>{visitDetail.branch.name} · {visitDetail.serviceDate}</div>
+                <div className="mt-1" style={{ color: 'var(--text-3)' }}>{translateBranchName(visitDetail.branch.name, lang)} · <bdi dir="ltr">{visitDetail.serviceDate}</bdi></div>
                 <div className="mt-2"><Badge status={activityStatus(visitDetail.status)} /></div>
               </div>
-              <h3 className="font-semibold" style={{ color: 'var(--text)' }}>Services for this visit</h3>
-              {visitDetail.services.length === 0 ? <p className="text-sm" style={{ color: 'var(--text-3)' }}>No service details have been added to this visit yet.</p>
+              <h3 className="font-semibold" style={{ color: 'var(--text)' }}>{t.servicesForVisit}</h3>
+              {visitDetail.services.length === 0 ? <p className="text-sm" style={{ color: 'var(--text-3)' }}>{t.noVisitDetails}</p>
                 : <div className="space-y-2">{visitDetail.services.map(service => (
                   <div key={service.serviceId} className="card" style={{ padding: 14 }}>
                     <div className="flex items-start justify-between gap-3">

@@ -683,6 +683,13 @@ html[dir="rtl"] select.inp {
 .notification-skeleton-meta.short { width: 42%; }
 .customer-notification-popover { transform-origin: top right; }
 html[dir="rtl"] .customer-notification-popover { transform-origin: top left; }
+html[dir="rtl"] .app-header .customer-notification-popover {
+  right: auto;
+  left: 0;
+  direction: rtl;
+  text-align: right;
+  box-sizing: border-box;
+}
 .app-shell:has(.palette-popover) .app-header,
 .app-shell:has(.customer-notification-popover) .app-header { z-index: 140; }
 .app-header:has(.palette-popover)::after,
@@ -805,6 +812,7 @@ html[dir="rtl"] .customer-notification-popover { transform-origin: top left; }
 
 @media (max-width: 767px) {
   .customer-notification-popover { position: fixed; top: 4rem; right: .5rem; left: .5rem; width: auto; max-height: calc(100dvh - 5rem); }
+  html[dir="rtl"] .app-header .customer-notification-popover { right: .5rem; left: .5rem; }
   .sliding-sidebar-layer { display: none; }
   .sliding-sidebar-layer.open { display: block; position: fixed; z-index: 110; inset: 0 auto 0 0; width: min(84vw, 300px); height: 100dvh; animation: drawer-slide-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) both; }
   .sliding-sidebar-backdrop { display: block; position: absolute; inset: 0; width: 100vw; height: 100%; border: 0; background: rgba(10, 14, 20, 0.45); animation: drawer-backdrop-in 0.32s ease both; }
@@ -818,6 +826,40 @@ html[dir="rtl"] .customer-notification-popover { transform-origin: top left; }
   .sliding-sidebar[data-open="false"] .sliding-sidebar-link { justify-content: flex-start; padding: 0 12px; }
   .bottom-nav { min-height: 68px; }
   main[role="main"] { scroll-padding-bottom: 20px; }
+}
+
+/* Soften the instant RTL/LTR reflow without animating the entire app layer. */
+html.language-transitioning::after {
+  content: '';
+  position: fixed;
+  z-index: 9998;
+  inset: 0;
+  background: rgb(8, 10, 14);
+  opacity: .18;
+  pointer-events: none;
+  animation: language-direction-reveal 960ms cubic-bezier(.22, 1, .36, 1) forwards;
+}
+html[dir="rtl"].language-transitioning .app-workspace main[role="main"] {
+  animation: language-content-enter-right 960ms cubic-bezier(.22, 1, .36, 1) both;
+}
+html[dir="ltr"].language-transitioning .app-workspace main[role="main"] {
+  animation: language-content-enter-left 960ms cubic-bezier(.22, 1, .36, 1) both;
+}
+@keyframes language-direction-reveal {
+  from { opacity: .18; }
+  to { opacity: 0; }
+}
+@keyframes language-content-enter-right {
+  from { opacity: .9; transform: translate3d(18px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes language-content-enter-left {
+  from { opacity: .9; transform: translate3d(-18px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.language-transitioning::after { animation: none; opacity: 0; }
+  html.language-transitioning .app-workspace main[role="main"] { animation: none; }
 }
 
 @media (min-width: 768px) {
@@ -1002,6 +1044,113 @@ html.dark .auth-page { --glass-edge: rgba(255, 255, 255, 0.14); --glass-panel-op
     background-size: 100% 100%, cover;
     background-position: center top, center 58%;
     background-repeat: no-repeat;
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .app-shell .customer-visits-page .card.customer-visit-card:hover,
+  .app-shell .customer-dashboard-page .card.customer-visit-card:hover {
+    border-color: color-mix(in srgb, var(--border) 72%, var(--glass-edge));
+    transform: none !important;
+  }
+  html:not(.dark) .app-shell .customer-visits-page .card.customer-visit-card:hover,
+  html:not(.dark) .app-shell .customer-dashboard-page .card.customer-visit-card:hover {
+    background: linear-gradient(155deg,
+      color-mix(in srgb, var(--surface) 54%, transparent),
+      color-mix(in srgb, var(--surface) 40%, transparent)) !important;
+    box-shadow: 0 18px 42px color-mix(in srgb, var(--text) 12%, transparent),
+      inset 0 1px 0 rgba(255, 255, 255, .42),
+      inset 0 -1px 0 rgba(255, 255, 255, .1);
+  }
+  html.dark .app-shell .customer-visits-page .card.customer-visit-card:hover,
+  html.dark .app-shell .customer-dashboard-page .card.customer-visit-card:hover {
+    background: linear-gradient(155deg,
+      color-mix(in srgb, var(--surface) 68%, transparent),
+      color-mix(in srgb, var(--surface) 52%, transparent)) !important;
+    box-shadow: var(--sh-lg), inset 0 1px 0 var(--glass-edge), inset 0 -1px 0 color-mix(in srgb, #fff 7%, transparent);
+  }
+  .customer-visit-notification-card:hover {
+    transform: none !important;
+    border-color: color-mix(in srgb, var(--border) 52%, var(--glass-edge, transparent));
+  }
+  html:not(.dark) .customer-visit-notification-card:hover {
+    background: linear-gradient(155deg,
+      color-mix(in srgb, var(--surface) 68%, transparent),
+      color-mix(in srgb, var(--surface) 52%, transparent));
+    box-shadow: var(--sh-md), inset 0 1px 0 color-mix(in srgb, #fff 24%, transparent);
+  }
+  html.dark .customer-visit-notification-card:hover {
+    background: linear-gradient(155deg,
+      color-mix(in srgb, var(--surface) 68%, transparent),
+      color-mix(in srgb, var(--surface) 52%, transparent));
+    box-shadow: var(--sh-lg), inset 0 1px 0 var(--glass-edge), inset 0 -1px 0 color-mix(in srgb, #fff 7%, transparent);
+  }
+}
+
+.visit-decision-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: min(100%, 360px);
+  margin-inline: auto;
+}
+.visit-decision-actions > .btn {
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: center;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .app-shell .customer-visits-page .customer-visit-card,
+  .app-shell .customer-dashboard-page .customer-visit-card,
+  .customer-visit-notification-card {
+    -webkit-tap-highlight-color: transparent;
+  }
+  .app-shell .customer-visits-page .customer-visit-card:active,
+  .app-shell .customer-dashboard-page .customer-visit-card:active,
+  .customer-visit-notification-card:active,
+  .app-shell .customer-visits-page .customer-visit-card:focus:not(:focus-visible),
+  .app-shell .customer-dashboard-page .customer-visit-card:focus:not(:focus-visible),
+  .customer-visit-notification-card:focus:not(:focus-visible) {
+    transform: none !important;
+    filter: none !important;
+    outline: none;
+    transition: none !important;
+  }
+  html:not(.dark) .app-shell .customer-visits-page .customer-visit-card:active,
+  html:not(.dark) .app-shell .customer-dashboard-page .customer-visit-card:active,
+  html:not(.dark) .app-shell .customer-visits-page .customer-visit-card:focus:not(:focus-visible),
+  html:not(.dark) .app-shell .customer-dashboard-page .customer-visit-card:focus:not(:focus-visible) {
+    border-color: color-mix(in srgb, var(--border) 42%, rgba(255, 255, 255, .56));
+    background: linear-gradient(155deg,
+      color-mix(in srgb, var(--surface) 54%, transparent),
+      color-mix(in srgb, var(--surface) 40%, transparent)) !important;
+    box-shadow: 0 18px 42px color-mix(in srgb, var(--text) 12%, transparent),
+      inset 0 1px 0 rgba(255, 255, 255, .42),
+      inset 0 -1px 0 rgba(255, 255, 255, .1);
+  }
+  html.dark .app-shell .customer-visits-page .customer-visit-card:active,
+  html.dark .app-shell .customer-dashboard-page .customer-visit-card:active,
+  html.dark .app-shell .customer-visits-page .customer-visit-card:focus:not(:focus-visible),
+  html.dark .app-shell .customer-dashboard-page .customer-visit-card:focus:not(:focus-visible) {
+    border-color: color-mix(in srgb, var(--border) 72%, var(--glass-edge));
+    background: linear-gradient(155deg,
+      color-mix(in srgb, var(--surface) 68%, transparent),
+      color-mix(in srgb, var(--surface) 52%, transparent)) !important;
+    box-shadow: var(--sh-lg), inset 0 1px 0 var(--glass-edge), inset 0 -1px 0 color-mix(in srgb, #fff 7%, transparent);
+  }
+  .customer-visit-notification-card:active,
+  .customer-visit-notification-card:focus:not(:focus-visible) {
+    border-color: color-mix(in srgb, var(--border) 52%, var(--glass-edge, transparent));
+    background: linear-gradient(155deg,
+      color-mix(in srgb, var(--surface) 68%, transparent),
+      color-mix(in srgb, var(--surface) 52%, transparent)) !important;
+    box-shadow: var(--sh-md), inset 0 1px 0 color-mix(in srgb, #fff 24%, transparent);
+  }
+  html.dark .customer-visit-notification-card:active,
+  html.dark .customer-visit-notification-card:focus:not(:focus-visible) {
+    box-shadow: var(--sh-lg), inset 0 1px 0 var(--glass-edge), inset 0 -1px 0 color-mix(in srgb, #fff 7%, transparent);
   }
 }
 .auth-showroom { isolation: isolate; }
@@ -1251,13 +1400,9 @@ html[dir="rtl"] .sliding-sidebar-link.active { box-shadow: inset -3px 0 0 var(--
 }
 .app-shell .modal-card > *,
 .app-shell .modal-card .card { animation: none !important; }
-.app-shell .modal-card.visit-detail-modal .visit-detail-loaded > * {
-  animation: visit-detail-panel-in .52s cubic-bezier(.2, .75, .25, 1) both !important;
+.app-shell .modal-card.visit-detail-modal .visit-detail-loaded {
+  animation: visit-detail-content-in .24s ease-out both !important;
 }
-.app-shell .modal-card.visit-detail-modal .visit-detail-loaded > :nth-child(2) { animation-delay: 45ms !important; }
-.app-shell .modal-card.visit-detail-modal .visit-detail-loaded > :nth-child(3) { animation-delay: 90ms !important; }
-.app-shell .modal-card.visit-detail-modal .visit-detail-loaded > :nth-child(4) { animation-delay: 135ms !important; }
-.app-shell .modal-card.visit-detail-modal .visit-detail-loaded > :nth-child(5) { animation-delay: 180ms !important; }
 .modal-backdrop {
   overscroll-behavior: contain;
   animation: modal-backdrop-enter .2s ease-out both;
@@ -1268,10 +1413,27 @@ html[dir="rtl"] .sliding-sidebar-link.active { box-shadow: inset -3px 0 0 var(--
   will-change: transform, opacity;
   animation: modal-panel-enter .28s cubic-bezier(.16, 1, .3, 1) both;
 }
+.modal-enter.visit-detail-modal {
+  animation: visit-modal-opening .5s cubic-bezier(.2, .8, .2, 1) both !important;
+}
 @keyframes modal-backdrop-enter { from { opacity: 0; } to { opacity: 1; } }
 @keyframes modal-panel-enter {
   from { opacity: 0; transform: translate3d(0, 18px, 0) scale3d(.985, .985, 1); }
   to { opacity: 1; transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
+}
+@keyframes visit-modal-opening {
+  0% { opacity: 0; transform: translate3d(0, 34px, 0) scale3d(.96, .96, 1); }
+  72% { opacity: 1; transform: translate3d(0, -3px, 0) scale3d(1.005, 1.005, 1); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
+}
+@keyframes visit-loading-spin { to { transform: rotate(360deg); } }
+.visit-detail-loading-spinner {
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--border-2);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: visit-loading-spin .75s linear infinite;
 }
 .modal-card { overscroll-behavior: contain; touch-action: pan-y; }
 .customer-visit-history { overflow: hidden; }
@@ -1291,6 +1453,10 @@ html[dir="rtl"] .sliding-sidebar-link.active { box-shadow: inset -3px 0 0 var(--
 @keyframes visit-detail-panel-in {
   from { opacity: 0; translate: 0 12px; }
   to { opacity: 1; translate: 0 0; }
+}
+@keyframes visit-detail-content-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 /* Keep the stagger on each visible section/card; moving the whole page too
@@ -1362,7 +1528,7 @@ html[dir="rtl"] .sliding-sidebar-link.active { box-shadow: inset -3px 0 0 var(--
   backdrop-filter: blur(20px) saturate(150%);
 }
 .app-shell .customer-notification-popover {
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  background: color-mix(in srgb, var(--surface) 95%, transparent);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -1407,7 +1573,7 @@ html[dir="rtl"] .sliding-sidebar-link.active { box-shadow: inset -3px 0 0 var(--
   .app-shell .page-in,
   .app-shell .page-in > *,
   .app-shell .page-in.visit-detail-view > *,
-  .app-shell .modal-card.visit-detail-modal .visit-detail-loaded > * { animation: none !important; }
+  .app-shell .modal-card.visit-detail-modal .visit-detail-loaded { animation: none !important; }
 }
 
 @media (max-width: 1023px) {
@@ -1994,14 +2160,25 @@ html[dir="rtl"] .sliding-sidebar-layer { padding: 12px 12px 12px 0; }
     box-sizing: border-box;
     min-width: 0;
     max-width: 100%;
-    overflow-x: hidden;
+    height: min(90dvh, calc(100dvh - max(12px, env(safe-area-inset-top, 0px)) - 24px - env(safe-area-inset-bottom, 0px))) !important;
+    max-height: calc(100dvh - max(12px, env(safe-area-inset-top, 0px)) - 24px - env(safe-area-inset-bottom, 0px)) !important;
+    overflow: hidden !important;
   }
   .modal-card.visit-detail-modal > * { min-width: 0; }
   .modal-card.visit-detail-modal .card { min-width: 0; }
   .modal-enter.visit-detail-modal {
-    animation-duration: .52s;
-    animation-timing-function: cubic-bezier(.22, 1, .36, 1);
+    animation-duration: .54s;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-enter.visit-detail-modal {
+    animation: visit-modal-opening .5s cubic-bezier(.2, .8, .2, 1) both !important;
+  }
+  .app-shell .modal-card.visit-detail-modal .visit-detail-loaded {
+    animation: visit-detail-content-in .24s ease-out both !important;
+  }
+  .visit-detail-loading-spinner { animation-duration: 1.2s; }
 }
 
 @media (hover: none) and (pointer: coarse) {
@@ -2082,7 +2259,7 @@ html:not(.dark) .auth-page .palette-popover {
   backdrop-filter: blur(38px) saturate(170%);
 }
 html:not(.dark) .app-shell .modal-card {
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  background: color-mix(in srgb, var(--surface) 99%, transparent);
   -webkit-backdrop-filter: blur(24px) saturate(155%);
   backdrop-filter: blur(24px) saturate(155%);
 }
@@ -2418,7 +2595,7 @@ html:not(.dark) .auth-page .palette-popover {
 html .app-shell .palette-popover,
 html .app-shell .customer-notification-popover,
 html .auth-page .palette-popover {
-  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  background: color-mix(in srgb, var(--surface) 99%, transparent);
   border-color: color-mix(in srgb, var(--border) 74%, var(--glass-edge, transparent));
   -webkit-backdrop-filter: blur(72px) saturate(160%);
   backdrop-filter: blur(72px) saturate(160%);
@@ -2439,12 +2616,69 @@ html:not(.dark) .auth-page .palette-popover {
   overflow: hidden;
 }
 .modal-card.notification-visit-modal > .flex { flex: 0 0 auto; }
+.modal-enter.notification-visit-modal {
+  animation: notification-visit-panel-in .52s cubic-bezier(.18, .82, .22, 1) both !important;
+}
 .notification-visit-modal-content {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
+}
+.notification-details-loading,
+.notification-detail-content-enter {
+  animation: notification-detail-content-in .42s cubic-bezier(.2, .75, .25, 1) both !important;
+}
+.notification-detail-content-enter > * {
+  animation: notification-detail-block-in .42s cubic-bezier(.2, .75, .25, 1) both !important;
+}
+.notification-detail-content-enter > :nth-child(2) { animation-delay: 45ms !important; }
+.notification-detail-content-enter > :nth-child(3) { animation-delay: 90ms !important; }
+.notification-detail-content-enter > :nth-child(4) { animation-delay: 135ms !important; }
+.notification-detail-content-enter > :nth-child(5) { animation-delay: 180ms !important; }
+.notification-detail-content-enter .space-y-3 > section {
+  animation: notification-detail-block-in .38s cubic-bezier(.2, .75, .25, 1) both !important;
+}
+.notification-detail-content-enter .space-y-3 > section:nth-child(2) { animation-delay: 45ms !important; }
+.notification-detail-content-enter .space-y-3 > section:nth-child(3) { animation-delay: 90ms !important; }
+.notification-detail-content-enter .space-y-3 > section:nth-child(4) { animation-delay: 135ms !important; }
+.notification-detail-spinner {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  border: 2px solid var(--border-2);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: notification-detail-spin .75s linear infinite;
+}
+@keyframes notification-visit-panel-in {
+  0% { opacity: 0; transform: translate3d(0, 30px, 0) scale3d(.97, .97, 1); }
+  72% { opacity: 1; transform: translate3d(0, -3px, 0) scale3d(1.004, 1.004, 1); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
+}
+@keyframes notification-detail-content-in {
+  from { opacity: 0; transform: translate3d(0, 9px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes notification-detail-block-in {
+  from { opacity: 0; transform: translate3d(0, 7px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes notification-detail-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .modal-enter.notification-visit-modal {
+    animation: notification-visit-panel-in .52s cubic-bezier(.18, .82, .22, 1) both !important;
+  }
+  .notification-details-loading,
+  .notification-detail-content-enter {
+    animation: notification-detail-content-in .42s ease-out both !important;
+  }
+  .notification-detail-content-enter > *,
+  .notification-detail-content-enter .space-y-3 > section {
+    animation-duration: .42s !important;
+  }
+  .notification-detail-spinner { animation-duration: 1.2s; }
 }
 @media (min-width: 768px) {
   html:not(.dark) .app-shell .admin-branches-page .card.admin-branches-table {
@@ -2582,4 +2816,605 @@ html:not(.dark) .app-shell .admin-inventory-page .inp {
   background: color-mix(in srgb, var(--surface) 14%, transparent);
   -webkit-backdrop-filter: blur(24px) saturate(160%);
   backdrop-filter: blur(24px) saturate(160%);
+}
+
+.leaflet-tooltip.csms-tracking-label {
+  padding: 6px 10px;
+  border: 1px solid rgba(15, 23, 42, 0.2);
+  border-radius: 999px;
+  background: #fff;
+  color: #111827;
+  font: 700 12px/1.2 'Plus Jakarta Sans', system-ui, sans-serif;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.32);
+  pointer-events: none;
+}
+
+.leaflet-tooltip.csms-tracking-label::before {
+  display: none;
+}
+
+/* Arabic layout defaults. Keep natural language right-to-left while mirroring
+   common LTR-first utility alignment and spacing to logical inline sides. */
+html[dir="rtl"] body {
+  line-height: 1.65;
+  letter-spacing: normal;
+}
+html[dir="rtl"] .text-left { text-align: start; }
+html[dir="rtl"] .text-right { text-align: end; }
+html[dir="rtl"] .ml-auto { margin-inline-start: auto; margin-left: 0; }
+html[dir="rtl"] .ml-1 { margin-inline-start: 0.25rem; margin-left: 0; }
+html[dir="rtl"] .ml-1\.5 { margin-inline-start: 0.375rem; margin-left: 0; }
+html[dir="rtl"] .pr-1 { padding-inline-end: 0.25rem; padding-right: 0; }
+
+/* Keep identifiers, contact data and browser date controls in their natural
+   reading order inside Arabic sentences and forms. */
+html[dir="rtl"] .font-mono,
+html[dir="rtl"] input[type="email"],
+html[dir="rtl"] input[type="url"],
+html[dir="rtl"] input[type="tel"],
+html[dir="rtl"] input[type="number"],
+html[dir="rtl"] input[type="date"],
+html[dir="rtl"] input[type="time"] {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+html[dir="rtl"] input[type="email"],
+html[dir="rtl"] input[type="url"],
+html[dir="rtl"] input[type="tel"],
+html[dir="rtl"] input[type="number"],
+html[dir="rtl"] input[type="date"],
+html[dir="rtl"] input[type="time"] { text-align: start; }
+html[dir="rtl"] input:not([type="email"]):not([type="url"]):not([type="tel"]):not([type="number"]):not([type="date"]):not([type="time"]),
+html[dir="rtl"] textarea,
+html[dir="rtl"] select { text-align: start; }
+
+/* Side rails should sit on the visual end of the content in either language. */
+html[dir="rtl"] .sliding-sidebar { border-right: 0; border-left: 1px solid var(--border); }
+html[dir="rtl"] .sidebar { border-right: 0; border-left: 1px solid var(--border); }
+html[dir="rtl"] .sliding-sidebar[data-open="false"] .sidebar-rail-toggle { transform: translateX(-6px); }
+html[dir="rtl"] .sliding-sidebar-direction { right: auto; left: -5px; }
+html[dir="rtl"] .header-sidebar-toggle .sliding-sidebar-direction { right: auto; left: -4px; }
+@media (min-width: 768px) {
+  html[dir="rtl"] .sliding-sidebar-direction::before { content: '←'; }
+  html[dir="rtl"] .sliding-sidebar-mark[aria-expanded="true"] .sliding-sidebar-direction::before { content: '→'; }
+}
+@media (max-width: 767px) {
+  html[dir="rtl"] .sliding-sidebar-layer.open {
+    right: 0;
+    left: auto;
+    animation-name: drawer-slide-in-rtl;
+  }
+  html[dir="rtl"] .sliding-sidebar,
+  html[dir="rtl"] .sliding-sidebar[data-open="false"],
+  html[dir="rtl"] .sliding-sidebar[data-open="true"] {
+    right: 0;
+    left: auto;
+  }
+  html[dir="rtl"] .sliding-sidebar,
+  html[dir="rtl"] .sliding-sidebar[data-open="false"],
+  html[dir="rtl"] .sliding-sidebar[data-open="true"] {
+    border-right: 0;
+    border-left: 1px solid var(--border);
+  }
+}
+@keyframes drawer-slide-in-rtl {
+  from { opacity: 0.6; transform: translateX(16px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@media (max-width: 767px) {
+  .modal-card.notification-visit-modal {
+    overflow-x: hidden !important;
+    overflow-y: hidden !important;
+  }
+  .modal-card.notification-visit-modal > .flex {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding-bottom: 12px;
+    background: var(--surface);
+  }
+  .notification-visit-modal-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+}
+
+/* Palette choices use individual rounded glass tiles over a translucent panel. */
+.app-shell .palette-popover {
+  padding: 10px;
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--surface) 74%, transparent);
+  border-color: color-mix(in srgb, var(--border) 48%, var(--glass-edge, transparent));
+  box-shadow: var(--sh-xl), inset 0 1px 0 color-mix(in srgb, #fff 28%, transparent);
+  -webkit-backdrop-filter: blur(36px) saturate(165%);
+  backdrop-filter: blur(36px) saturate(165%);
+}
+.palette-popover-heading {
+  margin-bottom: 6px;
+  padding: 0 3px 7px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
+}
+.palette-option {
+  min-height: 62px;
+  margin-block: 5px;
+  padding: 9px 11px;
+  border: 1px solid color-mix(in srgb, var(--border) 38%, transparent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface) 26%, transparent);
+  transition: background-color .2s ease, border-color .2s ease, transform .2s ease;
+}
+.palette-option:hover {
+  background: color-mix(in srgb, var(--primary-light) 55%, transparent);
+  border-color: color-mix(in srgb, var(--primary) 32%, var(--border));
+}
+.palette-option.active {
+  background: color-mix(in srgb, var(--primary-light) 68%, transparent);
+  border-color: color-mix(in srgb, var(--primary) 50%, var(--border));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 22%, transparent);
+}
+.palette-swatch {
+  flex: 0 0 1rem;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #fff 14%, transparent), 0 1px 3px rgba(0, 0, 0, .16);
+}
+html:not(.dark) .app-shell .palette-popover {
+  background: color-mix(in srgb, var(--surface) 68%, transparent);
+  -webkit-backdrop-filter: blur(40px) saturate(170%);
+  backdrop-filter: blur(40px) saturate(170%);
+}
+
+/* Keep the notification surface and its individual rows in the same glass
+   language as the palette picker. */
+html .app-shell .customer-notification-popover {
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, var(--border) 38%, rgba(255, 255, 255, .3));
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  box-shadow: var(--sh-xl), inset 0 1px 0 color-mix(in srgb, #fff 24%, transparent), inset 0 -1px 0 color-mix(in srgb, #000 8%, transparent);
+  -webkit-backdrop-filter: blur(210px) saturate(180%);
+  backdrop-filter: blur(210px) saturate(180%);
+}
+.notification-popover-heading {
+  margin-bottom: 10px;
+  padding: 0 3px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
+}
+.customer-notification-popover .notification-entry {
+  display: block;
+  border: 1px solid color-mix(in srgb, var(--border) 38%, transparent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface-2) 82%, transparent);
+  -webkit-backdrop-filter: blur(140px) saturate(175%);
+  backdrop-filter: blur(140px) saturate(175%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 12%, transparent);
+  text-align: start;
+  transition: background-color .2s ease, border-color .2s ease, transform .2s ease;
+}
+.customer-notification-popover .notification-entry:hover {
+  background: color-mix(in srgb, var(--primary-light) 26%, var(--surface-2) 74%);
+  border-color: color-mix(in srgb, var(--primary) 32%, var(--border));
+}
+.customer-notification-popover .notification-entry:active {
+  transform: scale(.99);
+}
+.customer-notification-popover .notification-entry--emergency {
+  border-color: color-mix(in srgb, var(--primary) 34%, var(--border));
+  background: color-mix(in srgb, var(--surface) 96%, var(--primary) 4%);
+}
+.customer-notification-popover .notification-entry--emergency:hover {
+  background: color-mix(in srgb, var(--surface) 95%, var(--primary) 5%);
+  border-color: color-mix(in srgb, var(--primary) 48%, var(--border));
+}
+html:not(.dark) .app-shell .customer-notification-popover {
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
+  -webkit-backdrop-filter: blur(210px) saturate(180%);
+  backdrop-filter: blur(210px) saturate(180%);
+}
+
+.customer-visit-notification-list {
+  display: grid;
+  gap: 14px;
+}
+.customer-visit-notification-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--border) 52%, var(--glass-edge, transparent));
+  border-radius: 20px;
+  background: linear-gradient(145deg,
+    color-mix(in srgb, var(--surface) 70%, transparent),
+    color-mix(in srgb, var(--surface) 54%, transparent));
+  box-shadow: 0 16px 40px color-mix(in srgb, var(--text) 10%, transparent),
+    inset 0 1px 0 color-mix(in srgb, #fff 34%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, #fff 10%, transparent);
+  -webkit-backdrop-filter: blur(44px) saturate(175%);
+  backdrop-filter: blur(44px) saturate(175%);
+  transition: background-color .2s ease, border-color .2s ease, box-shadow .2s ease, transform .2s ease;
+}
+.customer-visit-notification-card::before {
+  content: '';
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(ellipse at 12% 0%, color-mix(in srgb, #fff 34%, transparent), transparent 52%),
+    linear-gradient(145deg, color-mix(in srgb, #fff 11%, transparent), transparent 48%);
+  pointer-events: none;
+}
+.customer-visit-notification-card > span {
+  position: relative;
+  z-index: 1;
+}
+.customer-visit-notification-card:hover {
+  border-color: color-mix(in srgb, var(--primary) 38%, var(--border));
+  background: linear-gradient(145deg,
+    color-mix(in srgb, var(--primary-light) 20%, var(--surface) 80%),
+    color-mix(in srgb, var(--surface) 60%, transparent));
+  box-shadow: 0 20px 46px color-mix(in srgb, var(--text) 14%, transparent),
+    inset 0 1px 0 color-mix(in srgb, #fff 38%, transparent);
+  transform: translateY(-1px);
+}
+html:not(.dark) .customer-visit-notification-card {
+  border-color: color-mix(in srgb, var(--border) 42%, rgba(255, 255, 255, .72));
+  background: linear-gradient(145deg,
+    color-mix(in srgb, var(--surface) 68%, transparent),
+    color-mix(in srgb, var(--surface) 52%, transparent));
+  -webkit-backdrop-filter: blur(48px) saturate(180%);
+  backdrop-filter: blur(48px) saturate(180%);
+}
+@media (max-width: 767px) {
+  .customer-visit-notification-list { gap: 11px; }
+  .customer-visit-notification-card {
+    border-radius: 21px;
+    box-shadow: 0 12px 32px color-mix(in srgb, var(--text) 12%, transparent),
+      inset 0 1px 0 color-mix(in srgb, #fff 32%, transparent);
+    -webkit-backdrop-filter: blur(40px) saturate(170%);
+    backdrop-filter: blur(40px) saturate(170%);
+  }
+}
+
+/* Keep both notification scrollbars inside their rounded glass surfaces. */
+.modal-card.notification-visit-modal {
+  overflow: hidden !important;
+  clip-path: inset(0 round var(--r-xl));
+  scrollbar-width: none;
+}
+.modal-card.notification-visit-modal::-webkit-scrollbar {
+  display: none;
+}
+.modal-card.notification-visit-modal .notification-visit-modal-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  margin-inline-end: 18px;
+  padding-inline-end: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-3) 42%, transparent) transparent;
+}
+.modal-card.notification-visit-modal .notification-visit-modal-content::-webkit-scrollbar {
+  width: 6px;
+}
+.modal-card.notification-visit-modal .notification-visit-modal-content::-webkit-scrollbar-track {
+  margin-block: 14px;
+  background: transparent;
+}
+.modal-card.notification-visit-modal .notification-visit-modal-content::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-3) 42%, transparent);
+  background-clip: padding-box;
+}
+.customer-notification-dialog {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.customer-notification-dialog .notification-popover-heading {
+  flex: 0 0 auto;
+}
+.customer-notification-scroll-area {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding-inline-end: 6px;
+  margin-inline-end: 8px;
+}
+
+/* The Visits page uses a separate detail modal from notification details. */
+.modal-card.visit-detail-modal {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden !important;
+  clip-path: inset(0 round var(--r-xl));
+  scrollbar-width: none;
+}
+.modal-card.visit-detail-modal::-webkit-scrollbar { display: none; }
+.modal-card.visit-detail-modal > .flex { flex: 0 0 auto; }
+.modal-card.visit-detail-modal .visit-detail-modal-content {
+  flex: 1 1 0%;
+  min-height: 0;
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  margin-inline: 9px;
+  padding-inline: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-3) 42%, transparent) transparent;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+.modal-card.visit-detail-modal .visit-detail-modal-content::-webkit-scrollbar { width: 6px; }
+.modal-card.visit-detail-modal .visit-detail-modal-content::-webkit-scrollbar-track {
+  margin-block: 14px;
+  background: transparent;
+}
+.modal-card.visit-detail-modal .visit-detail-modal-content::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-3) 42%, transparent);
+  background-clip: padding-box;
+}
+
+/* In dark mode, keep visit glass reflections theme-tinted instead of white. */
+html.dark .app-shell .customer-visits-page .card.customer-visit-card,
+html.dark .app-shell .customer-dashboard-page .card.customer-visit-card {
+  border-color: color-mix(in srgb, var(--border) 72%, var(--glass-edge));
+  background: linear-gradient(145deg, rgba(40, 42, 48, .74), rgba(22, 24, 29, .68)) !important;
+  box-shadow: var(--sh-lg), inset 0 1px 0 var(--glass-edge), inset 0 -1px 0 color-mix(in srgb, #fff 7%, transparent);
+  -webkit-backdrop-filter: blur(30px) saturate(165%);
+  backdrop-filter: blur(30px) saturate(165%);
+  transform: translateY(-2px);
+  transition: border-color .18s ease, box-shadow .18s ease, background-color .18s ease, transform .18s ease;
+}
+html.dark .app-shell .customer-visits-page .card.customer-visit-card::before,
+html.dark .app-shell .customer-dashboard-page .card.customer-visit-card::before {
+  display: none;
+}
+html.dark .app-shell .customer-visits-page .card.customer-visit-card > *,
+html.dark .app-shell .customer-dashboard-page .card.customer-visit-card > * {
+  position: static;
+}
+html.dark .app-shell .customer-visits-page .card.customer-visit-card:hover,
+html.dark .app-shell .customer-dashboard-page .card.customer-visit-card:hover {
+  border-color: color-mix(in srgb, var(--primary) 48%, var(--border));
+  background: linear-gradient(145deg, rgba(48, 50, 57, .8), rgba(27, 29, 34, .74)) !important;
+  box-shadow: var(--sh-lg), inset 0 1px 0 var(--glass-edge);
+  transform: translateY(-5px);
+}
+html.dark .customer-visit-card-icon {
+  background: var(--primary-light);
+  border: 1px solid color-mix(in srgb, var(--primary) 18%, transparent);
+  box-shadow: none;
+  color: var(--primary) !important;
+}
+html.dark .customer-visit-notification-card {
+  border-color: color-mix(in srgb, var(--border) 72%, var(--glass-edge));
+  border-radius: var(--r-lg);
+  background: linear-gradient(145deg, rgba(40, 42, 48, .74), rgba(22, 24, 29, .68));
+  box-shadow: var(--sh-lg), inset 0 1px 0 var(--glass-edge), inset 0 -1px 0 color-mix(in srgb, #fff 7%, transparent);
+  -webkit-backdrop-filter: blur(30px) saturate(165%);
+  backdrop-filter: blur(30px) saturate(165%);
+}
+html.dark .customer-visit-notification-card::before {
+  display: none;
+}
+html.dark .customer-visit-notification-card:hover {
+  border-color: color-mix(in srgb, var(--primary) 48%, var(--border));
+  background: linear-gradient(145deg, rgba(48, 50, 57, .8), rgba(27, 29, 34, .74));
+  box-shadow: var(--sh-lg), inset 0 1px 0 var(--glass-edge);
+}
+html.dark .app-shell .modal-card.visit-detail-modal .card:not(.modal-card) {
+  border-color: rgba(148, 163, 184, .18);
+  background: rgba(31, 34, 40, .72);
+  box-shadow: inset 0 1px 0 rgba(148, 163, 184, .08);
+  -webkit-backdrop-filter: blur(32px) saturate(145%);
+  backdrop-filter: blur(32px) saturate(145%);
+}
+
+/* More translucent glass for the customer visit list and visit details. */
+html:not(.dark) .app-shell .customer-visits-page .card.customer-visit-card,
+html:not(.dark) .app-shell .customer-dashboard-page .card.customer-visit-card {
+  background: linear-gradient(145deg,
+    color-mix(in srgb, var(--surface) 32%, transparent),
+    color-mix(in srgb, var(--surface) 18%, transparent)) !important;
+  border-color: color-mix(in srgb, var(--border) 42%, rgba(255, 255, 255, .56));
+  box-shadow: 0 18px 42px color-mix(in srgb, var(--text) 12%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, .42),
+    inset 0 -1px 0 rgba(255, 255, 255, .1);
+  -webkit-backdrop-filter: blur(48px) saturate(180%);
+  backdrop-filter: blur(48px) saturate(180%);
+}
+html.dark .app-shell .customer-visits-page .card.customer-visit-card,
+html.dark .app-shell .customer-dashboard-page .card.customer-visit-card {
+  background: linear-gradient(145deg, rgba(40, 42, 48, .64), rgba(22, 24, 29, .54)) !important;
+  -webkit-backdrop-filter: blur(46px) saturate(155%);
+  backdrop-filter: blur(46px) saturate(155%);
+}
+html:not(.dark) .app-shell .modal-card.visit-detail-modal {
+  background: linear-gradient(145deg,
+    color-mix(in srgb, var(--surface) 72%, transparent),
+    color-mix(in srgb, var(--surface) 58%, transparent));
+  border-color: color-mix(in srgb, var(--border) 44%, rgba(255, 255, 255, .52));
+  -webkit-backdrop-filter: blur(48px) saturate(175%);
+  backdrop-filter: blur(48px) saturate(175%);
+}
+html:not(.dark) .app-shell .modal-card.visit-detail-modal .visit-detail-summary,
+html:not(.dark) .app-shell .modal-card.visit-detail-modal .visit-detail-service-card {
+  background: color-mix(in srgb, var(--surface) 48%, transparent);
+  border-color: color-mix(in srgb, var(--border) 38%, rgba(255, 255, 255, .48));
+  box-shadow: 0 12px 30px color-mix(in srgb, var(--text) 9%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, .34);
+  -webkit-backdrop-filter: blur(34px) saturate(170%);
+  backdrop-filter: blur(34px) saturate(170%);
+}
+html.dark .app-shell .modal-card.visit-detail-modal {
+  background: linear-gradient(145deg, rgba(35, 37, 43, .78), rgba(20, 22, 27, .72));
+  -webkit-backdrop-filter: blur(42px) saturate(150%);
+  backdrop-filter: blur(42px) saturate(150%);
+}
+html.dark .app-shell .modal-card.visit-detail-modal .visit-detail-summary,
+html.dark .app-shell .modal-card.visit-detail-modal .visit-detail-service-card {
+  background: rgba(31, 34, 40, .56);
+  -webkit-backdrop-filter: blur(34px) saturate(145%);
+  backdrop-filter: blur(34px) saturate(145%);
+}
+
+/* Match visit surfaces to the sliding sidebar's frosted-glass opacity. */
+@media (min-width: 768px) {
+  html.dark .app-shell .customer-visits-page .card.customer-visit-card,
+  html.dark .app-shell .customer-dashboard-page .card.customer-visit-card,
+  html.dark .customer-visit-notification-card {
+    background: linear-gradient(155deg,
+      color-mix(in srgb, var(--surface) 66%, transparent),
+      color-mix(in srgb, var(--surface) 50%, transparent)) !important;
+    -webkit-backdrop-filter: blur(30px) saturate(150%);
+    backdrop-filter: blur(30px) saturate(150%);
+  }
+  html:not(.dark) .app-shell .customer-visits-page .card.customer-visit-card,
+  html:not(.dark) .app-shell .customer-dashboard-page .card.customer-visit-card,
+  html:not(.dark) .customer-visit-notification-card {
+    background: linear-gradient(155deg,
+      color-mix(in srgb, var(--surface) 52%, transparent),
+      color-mix(in srgb, var(--surface) 38%, transparent)) !important;
+    -webkit-backdrop-filter: blur(38px) saturate(155%);
+    backdrop-filter: blur(38px) saturate(155%);
+  }
+  html.dark .app-shell .modal-card.visit-detail-modal {
+    background: linear-gradient(155deg,
+      color-mix(in srgb, var(--surface) 66%, transparent),
+      color-mix(in srgb, var(--surface) 50%, transparent));
+    -webkit-backdrop-filter: blur(30px) saturate(150%);
+    backdrop-filter: blur(30px) saturate(150%);
+  }
+  html:not(.dark) .app-shell .modal-card.visit-detail-modal {
+    background: linear-gradient(155deg,
+      color-mix(in srgb, var(--surface) 52%, transparent),
+      color-mix(in srgb, var(--surface) 38%, transparent));
+    -webkit-backdrop-filter: blur(38px) saturate(155%);
+    backdrop-filter: blur(38px) saturate(155%);
+  }
+  html.dark .app-shell .modal-card.visit-detail-modal .visit-detail-summary,
+  html.dark .app-shell .modal-card.visit-detail-modal .visit-detail-service-card {
+    background: color-mix(in srgb, var(--surface) 66%, transparent);
+    -webkit-backdrop-filter: blur(30px) saturate(150%);
+    backdrop-filter: blur(30px) saturate(150%);
+  }
+  html:not(.dark) .app-shell .modal-card.visit-detail-modal .visit-detail-summary,
+  html:not(.dark) .app-shell .modal-card.visit-detail-modal .visit-detail-service-card {
+    background: color-mix(in srgb, var(--surface) 52%, transparent);
+    -webkit-backdrop-filter: blur(38px) saturate(155%);
+    backdrop-filter: blur(38px) saturate(155%);
+  }
+}
+@media (max-width: 767px) {
+  html.dark .app-shell .customer-visits-page .card.customer-visit-card,
+  html.dark .app-shell .customer-dashboard-page .card.customer-visit-card,
+  html.dark .customer-visit-notification-card {
+    background: linear-gradient(155deg,
+      color-mix(in srgb, var(--surface) 68%, transparent),
+      color-mix(in srgb, var(--surface) 52%, transparent)) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    backdrop-filter: blur(18px) saturate(150%);
+  }
+  html:not(.dark) .app-shell .customer-visits-page .card.customer-visit-card,
+  html:not(.dark) .app-shell .customer-dashboard-page .card.customer-visit-card,
+  html:not(.dark) .customer-visit-notification-card {
+    background: linear-gradient(155deg,
+      color-mix(in srgb, var(--surface) 54%, transparent),
+      color-mix(in srgb, var(--surface) 40%, transparent)) !important;
+    -webkit-backdrop-filter: blur(24px) saturate(155%);
+    backdrop-filter: blur(24px) saturate(155%);
+  }
+  html.dark .app-shell .modal-card.visit-detail-modal {
+    background: linear-gradient(155deg,
+      color-mix(in srgb, var(--surface) 68%, transparent),
+      color-mix(in srgb, var(--surface) 52%, transparent));
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    backdrop-filter: blur(18px) saturate(150%);
+  }
+  html:not(.dark) .app-shell .modal-card.visit-detail-modal {
+    background: linear-gradient(155deg,
+      color-mix(in srgb, var(--surface) 54%, transparent),
+      color-mix(in srgb, var(--surface) 40%, transparent));
+    -webkit-backdrop-filter: blur(24px) saturate(155%);
+    backdrop-filter: blur(24px) saturate(155%);
+  }
+  html.dark .app-shell .modal-card.visit-detail-modal .visit-detail-summary,
+  html.dark .app-shell .modal-card.visit-detail-modal .visit-detail-service-card {
+    background: color-mix(in srgb, var(--surface) 68%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    backdrop-filter: blur(18px) saturate(150%);
+  }
+  html:not(.dark) .app-shell .modal-card.visit-detail-modal .visit-detail-summary,
+  html:not(.dark) .app-shell .modal-card.visit-detail-modal .visit-detail-service-card {
+    background: color-mix(in srgb, var(--surface) 54%, transparent);
+    -webkit-backdrop-filter: blur(24px) saturate(155%);
+    backdrop-filter: blur(24px) saturate(155%);
+  }
+}
+
+/* Touch scrolling should never leave visit cards in their mouse-hover state. */
+@media (hover: none), (pointer: coarse) {
+  .app-shell .customer-visits-page .card.customer-visit-card:hover,
+  .app-shell .customer-dashboard-page .card.customer-visit-card:hover {
+    border-color: color-mix(in srgb, var(--border) 72%, var(--glass-edge));
+    transform: none !important;
+  }
+  html:not(.dark) .app-shell .customer-visits-page .card.customer-visit-card:hover,
+  html:not(.dark) .app-shell .customer-dashboard-page .card.customer-visit-card:hover {
+    background: linear-gradient(155deg,
+      color-mix(in srgb, var(--surface) 54%, transparent),
+      color-mix(in srgb, var(--surface) 40%, transparent)) !important;
+    box-shadow: 0 18px 42px color-mix(in srgb, var(--text) 12%, transparent),
+      inset 0 1px 0 rgba(255, 255, 255, .42),
+      inset 0 -1px 0 rgba(255, 255, 255, .1);
+  }
+  html.dark .app-shell .customer-visits-page .card.customer-visit-card:hover,
+  html.dark .app-shell .customer-dashboard-page .card.customer-visit-card:hover {
+    background: linear-gradient(155deg,
+      color-mix(in srgb, var(--surface) 68%, transparent),
+      color-mix(in srgb, var(--surface) 52%, transparent)) !important;
+    box-shadow: var(--sh-lg), inset 0 1px 0 var(--glass-edge), inset 0 -1px 0 color-mix(in srgb, #fff 7%, transparent);
+  }
+  .customer-visit-notification-card:hover {
+    border-color: color-mix(in srgb, var(--border) 52%, var(--glass-edge, transparent));
+    transform: none !important;
+  }
+  html:not(.dark) .customer-visit-notification-card:hover {
+    background: linear-gradient(155deg,
+      color-mix(in srgb, var(--surface) 68%, transparent),
+      color-mix(in srgb, var(--surface) 52%, transparent));
+    box-shadow: var(--sh-md), inset 0 1px 0 color-mix(in srgb, #fff 24%, transparent);
+  }
+  html.dark .customer-visit-notification-card:hover {
+    background: linear-gradient(155deg,
+      color-mix(in srgb, var(--surface) 68%, transparent),
+      color-mix(in srgb, var(--surface) 52%, transparent));
+    box-shadow: var(--sh-lg), inset 0 1px 0 var(--glass-edge), inset 0 -1px 0 color-mix(in srgb, #fff 7%, transparent);
+  }
+}
+
+/* Touch browsers can retain hover/focus while scrolling past a visit. Keep
+   its border at the resting glass color; desktop hover styling is unchanged. */
+@media (hover: none), (pointer: coarse) {
+  html:not(.dark) .app-shell .customer-visits-page .card.customer-visit-card:is(:hover, :active, :focus),
+  html:not(.dark) .app-shell .customer-dashboard-page .card.customer-visit-card:is(:hover, :active, :focus) {
+    border-color: color-mix(in srgb, var(--border) 42%, rgba(255, 255, 255, .56)) !important;
+  }
+  html.dark .app-shell .customer-visits-page .card.customer-visit-card:is(:hover, :active, :focus),
+  html.dark .app-shell .customer-dashboard-page .card.customer-visit-card:is(:hover, :active, :focus) {
+    border-color: color-mix(in srgb, var(--border) 72%, var(--glass-edge)) !important;
+  }
 }
