@@ -10,6 +10,8 @@ public class NotificationViewModel
 
     public bool ConfirmationPending { get; set; }
 
+    public string VisitStatus { get; set; } = null!;
+
     public bool IsRead { get; set; }
 
     public DateTime CreatedAt { get; set; }

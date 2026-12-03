@@ -37,7 +37,7 @@ public sealed class NotificationHub : Hub
 
             if (branchId.HasValue)
             {
-                await Groups.AddToGroupAsync(Context.ConnectionId, BranchGroupName(branchId.Value));
+                await Groups.AddToGroupAsync(Context.ConnectionId, BranchGroupName(branchId.Value));//here is for the drivers belongs to the same branch id to see that the request is taken 
             }
         }
 

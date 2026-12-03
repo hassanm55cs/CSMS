@@ -1,6 +1,7 @@
 using CSMS.Data;
 using CSMS.Dto.NotificationDto;
 using CSMS.Enums;
+using CSMS.Helpers;
 using CSMS.ViewModel;
 using Microsoft.EntityFrameworkCore;
 
@@ -40,6 +41,7 @@ public class NotificationService
                 Message = notification.Message,
                 VisitId = notification.VisitId,
                 ConfirmationPending = notification.Visit.Status == Status.DiagnosesSentToCustomer,
+                VisitStatus = VisitStatusHelper.ToApiString(notification.Visit.Status),
                 IsRead = notification.IsRead,
                 CreatedAt = notification.CreatedAt
             })

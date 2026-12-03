@@ -669,11 +669,62 @@ namespace CSMS.service.Visits
             if (string.IsNullOrWhiteSpace(customerUserId))
                 return;
 
+            int? notificationId = null;
+            string? message = null;
+            DateTime? createdAt = null;
+
+            if (status == Status.Completed)//here only if the visit is completed status to send the notification 
+            {
+                var visitRecipients = await _context.Visits
+                    .AsNoTracking()
+                    .Where(visit => visit.VisitId == visitId && visit.Car.Customer.UserId == customerUserId)
+                    .Select(visit => new
+                    {
+                        visit.Car.CustomerId,
+                        visit.EmployeeId,
+                        EmployeeName = visit.Employee == null ? null : visit.Employee.FullName
+                    })
+                    .FirstOrDefaultAsync();
+
+                if (visitRecipients?.EmployeeId is int employeeId)
+                {
+                    message = string.IsNullOrWhiteSpace(visitRecipients.EmployeeName)
+                        ? $"Your service visit CSMS-{visitId} has been completed by the service team."
+                        : $"Your service visit CSMS-{visitId} has been completed by {visitRecipients.EmployeeName}.";
+
+                    var notification = await _context.Notifications.FirstOrDefaultAsync(item =>
+                        item.CustomerId == visitRecipients.CustomerId &&
+                        item.VisitId == visitId &&
+                        item.Message == message);
+
+                    if (notification is null)
+                    {
+                        notification = new Notification
+                        {
+                            CustomerId = visitRecipients.CustomerId,
+                            EmployeeId = employeeId,
+                            VisitId = visitId,
+                            Message = message,
+                            IsRead = false,
+                            CreatedAt = DateTime.UtcNow
+                        };
+                        _context.Notifications.Add(notification);
+                        await _context.SaveChangesAsync();
+                    }
+
+                    notificationId = notification.NotificationId;
+                    createdAt = notification.CreatedAt;
+                }
+            }
+
             await _notificationHub.Clients
                 .Group(NotificationHub.GroupName(customerUserId))
                 .SendAsync("VisitStatusChanged", new VisitStatusChangedNotification(
                     visitId,
-                    VisitStatusHelper.ToApiString(status)));
+                    VisitStatusHelper.ToApiString(status),
+                    notificationId,
+                    message,
+                    createdAt));
         }
 
         private async Task NotifyCustomerDiagnosisReadyAsync(Visit visit)
