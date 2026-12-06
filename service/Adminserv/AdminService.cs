@@ -33,7 +33,7 @@ namespace CSMS.service.Adminserv
             var visits = _context.Visits.AsNoTracking()
                 .Where(visit => visit.ServiceDate >= from && visit.ServiceDate <= to);
 
-            var activeStatuses = EmergencyStatusHelper.ActiveStatuses;
+            var activeStatuses = EmergencyStatusHelper.OpenStatuses;
             var activeSos = _context.EmergencyRequests.AsNoTracking()
                 .Where(request => activeStatuses.Contains(request.StatusEmergency));
 

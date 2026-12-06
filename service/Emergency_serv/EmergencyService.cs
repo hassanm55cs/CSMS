@@ -69,7 +69,7 @@ public class EmergencyService:IEmergencyService
         int? nearestBranchId;
         try
         {
-            var activeStatuses = EmergencyStatusHelper.ActiveStatuses;
+            var activeStatuses = EmergencyStatusHelper.OpenStatuses;
             var hasActiveRequest = await _context.EmergencyRequests.AnyAsync(request =>
                 request.CarLicencePlate == licencePlate &&
                 activeStatuses.Contains(request.StatusEmergency));
@@ -275,7 +275,7 @@ public class EmergencyService:IEmergencyService
         // Requested/Assigned come from assignment, Cancelled from the cancel endpoint.
         if (target is not (StatusEmergency.onTheWay or
             StatusEmergency.arrived or
-            StatusEmergency.completed))
+            StatusEmergency.arrivedToBranch))
         {
             return new EmergencyResult(EmergencyResultStatus.InvalidTransition);
         }
@@ -334,24 +334,28 @@ public class EmergencyService:IEmergencyService
             request.Driver.Longitude = GeoHelper.Format(dto.Longitude!.Value);
         }
 
-        if (target == StatusEmergency.completed)
+        if (target == StatusEmergency.arrivedToBranch)
         {
             // Completing an emergency hands the customer's car over to the branch
             // chosen for this request (fall back to the driver's branch if none was set).
             // Visits are visible to the customer through their car ownership.
             var destinationBranchId = request.BranchId ?? request.Driver.BranchId;
-            if(request.CarLicencePlateNavigation.Visits.Any(v=>v.Status== Status.Entered && v.ServiceDate == DateOnly.FromDateTime(DateTime.UtcNow)))
+            var alreadyHasVisitToday = request.CarLicencePlateNavigation.Visits.Any(visit =>
+                visit.Status == Status.Entered &&
+                visit.ServiceDate == DateOnly.FromDateTime(DateTime.UtcNow));
+            if (!alreadyHasVisitToday)
             {
-                return new EmergencyResult(EmergencyResultStatus.CarAlreadyInBranch);
+                _context.Visits.Add(new Visit
+                {
+                    CarId = request.CarLicencePlate,
+                    BranchId = destinationBranchId,
+                    ServiceDate = DateOnly.FromDateTime(DateTime.UtcNow),
+                    Status = Status.Entered
+                });
             }
-            _context.Visits.Add(new Visit
-            {
-                CarId = request.CarLicencePlate,
-                BranchId = destinationBranchId,
-                ServiceDate = DateOnly.FromDateTime(DateTime.UtcNow),
-                Status = Status.Entered
-            });
 
+            // The tow is finished for the driver. The emergency itself remains
+            // open as arrivedToBranch until VisitService completes the visit.
             ReleaseDriverAndTruck(request);
         }
 
@@ -394,17 +398,27 @@ public class EmergencyService:IEmergencyService
             return new EmergencyResult(EmergencyResultStatus.NotFound);
         }
 
+        if (!isAdmin && isOwner && !isAssignedDriver && request.StatusEmergency is (StatusEmergency.arrived or
+            StatusEmergency.tobranch or StatusEmergency.arrivedToBranch))
+        {
+            return new EmergencyResult(EmergencyResultStatus.CannotCancelAfterArrival);
+        }
+
         if (!request.StatusEmergency.IsActive())
         {
             return new EmergencyResult(EmergencyResultStatus.AlreadyClosed);
         }
 
+        var driverWasActive = request.StatusEmergency.IsDriverActive();
         var now = DateTime.UtcNow;
         request.StatusEmergency = StatusEmergency.cancelled;
         request.CancelledAt = now;
         request.UpdatedAt = now;
         request.CancellationReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
-        ReleaseDriverAndTruck(request);
+        if (driverWasActive)
+        {
+            ReleaseDriverAndTruck(request);
+        }
 
         if (!await TrySaveAsync())
         {
@@ -748,6 +762,7 @@ public class EmergencyService:IEmergencyService
         "assigned" or "confirmed" => "A driver has accepted your emergency request.",
         "ontheway" => "Your driver is on the way to your location.",
         "arrived" => "Your driver has arrived at your location.",
+        "arrivedtobranch" => "Your car has arrived at the branch. The emergency will close after the service is completed.",
         "completed" => "Your emergency assistance is complete.",
         "cancelled" => "Your emergency request was cancelled.",
         _ => $"Your emergency request is now {status}."
@@ -972,10 +987,10 @@ public enum EmergencyResultStatus
     BranchMismatch,
     NotAssignable,
     AlreadyClosed,
+    CannotCancelAfterArrival,
     DriverLocationUnavailable,
     DriverNotAtCustomer,
-    Conflict,
-    CarAlreadyInBranch
+    Conflict
 }
 
 public record EmergencyResult(

@@ -110,12 +110,7 @@ namespace CSMS.Controllers
         // POST /api/v1/bookings/{visitId}/cancel
         // ══════════════════════════════════════════════════════════════
         /// <summary>
-        /// Cancels a booking.
-        /// <para>
-        /// Note: The <c>Status</c> enum has no dedicated "Cancelled" value.
-        /// Cancellation is represented as <c>ended</c> (API string: "Completed").
-        /// A reason string is prepended to the first service item's description for audit purposes.
-        /// </para>
+        /// Cancels a booking while it is still in Entered status.
         /// </summary>
         [HttpPost("{visitId:int}/cancel")]
         public async Task<IActionResult> CancelBooking(
@@ -131,6 +126,10 @@ namespace CSMS.Controllers
                     return NotFound(new { message = $"Booking with visitId {visitId} was not found." });
 
                 return Ok(result);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Conflict(new { message = ex.Message });
             }
             catch (DbUpdateException ex)
             {

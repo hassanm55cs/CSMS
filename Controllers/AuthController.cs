@@ -117,7 +117,7 @@ namespace CSMS.Controllers
         {
             if (!ModelState.IsValid)
             {
-                return BadRequest("Invalid input data.");
+                return ValidationProblem(ModelState);
             }
             var result = await _iauthService.RegisterEmployeeAsync(dto);
             if (result.Success)
@@ -143,7 +143,7 @@ namespace CSMS.Controllers
         {
             if(!ModelState.IsValid)
             {
-                return BadRequest("Invalid input.");
+                return ValidationProblem(ModelState);
             }
             var result = await _loginService.LoginAsync(dto);
             if(result.succsee)

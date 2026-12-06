@@ -32,18 +32,20 @@ public static class EmergencyResultExtensions
             EmergencyResultStatus.InvalidCoordinates => controller.BadRequest(
                 new { Message = "Latitude must be between -90 and 90, longitude between -180 and 180, and both must be sent together." }),
             EmergencyResultStatus.InvalidStatus => controller.BadRequest(
-                new { Message = "Status must be one of: OnTheWay, Arrived, Completed." }),
+                new { Message = "Status must be one of: OnTheWay, Arrived, ArrivedToBranch." }),
             EmergencyResultStatus.BranchMismatch => controller.BadRequest(
                 new { Message = "The driver and the truck must belong to the same branch." }),
 
             EmergencyResultStatus.DuplicateActiveRequest => controller.Conflict(
                 new { Message = "This car already has an active emergency request." }),
             EmergencyResultStatus.InvalidTransition => controller.Conflict(
-                new { Message = "Invalid status change. The flow is Requested -> Assigned -> OnTheWay -> Arrived -> Completed." }),
+                new { Message = "Invalid status change. The driver flow is Requested -> Assigned -> OnTheWay -> Arrived -> ArrivedToBranch; the service visit closes the emergency." }),
             EmergencyResultStatus.NotAssignable => controller.Conflict(
                 new { Message = "This request can no longer be assigned or accepted." }),
             EmergencyResultStatus.AlreadyClosed => controller.Conflict(
                 new { Message = "This request is already completed or cancelled." }),
+            EmergencyResultStatus.CannotCancelAfterArrival => controller.Conflict(
+                new { Message = "Customers cannot cancel an emergency request after the driver has arrived." }),
             EmergencyResultStatus.DriverUnavailable => controller.Conflict(
                 new { Message = "The driver is not available." }),
             EmergencyResultStatus.DriverLocationUnavailable => controller.Conflict(

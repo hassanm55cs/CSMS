@@ -201,14 +201,21 @@ namespace CSMS.service.Visits
         /// <inheritdoc/>
         public async Task<BookingResponseDto?> CancelBookingAsync(string customerId, int visitId, string? reason)
         {
+            // Serialize cancellation with employee claims/status changes so inventory
+            // is restored only when this customer actually cancels an unclaimed visit.
+            await using var transaction = _context.Database.IsRelational()
+                ? await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable)
+                : null;
+
             var visit = await _context.Visits
                 .Include(v => v.Services)
                 .FirstOrDefaultAsync(v =>
                     v.VisitId == visitId &&
-                    v.Car.Customer.UserId == customerId &&
-                    v.Status != Status.Cancelled &&
-                    v.Status != Status.Completed);
+                    v.Car.Customer.UserId == customerId);
             if (visit is null) return null;
+
+            if (visit.Status != Status.Entered)
+                throw new InvalidOperationException("Only visits that are still waiting to start can be cancelled.");
 
             // Restock every approved/reserved product back to the branch inventory
             var reservedProductIds = visit.Services
@@ -218,20 +225,20 @@ namespace CSMS.service.Visits
             await RestockBranchStockAsync(visit.BranchId, reservedProductIds);
 
             visit.Status = Status.Cancelled;
-            await _context.SaveChangesAsync();
-            await NotifyVisitStatusChangedAsync(customerId, visit.VisitId, visit.Status);
 
             // Optionally attach cancellation reason as a service note
             if (!string.IsNullOrWhiteSpace(reason))
             {
-                var firstService = await _context.Services
-                    .FirstOrDefaultAsync(s => s.VisitId == visitId);
+                var firstService = visit.Services.FirstOrDefault();
                 if (firstService is not null)
-                {
                     firstService.Description = $"[CANCELLED] {reason} | {firstService.Description}";
-                    await _context.SaveChangesAsync();
-                }
             }
+
+            await _context.SaveChangesAsync();
+            if (transaction is not null)
+                await transaction.CommitAsync();
+
+            await NotifyVisitStatusChangedAsync(customerId, visit.VisitId, visit.Status);
 
             return new BookingResponseDto
             {
@@ -385,6 +392,56 @@ namespace CSMS.service.Visits
         }
 
         /// <inheritdoc/>
+        public async Task<EmployeeVisitCancellationResult> CancelVisitAsEmployeeAsync(string employeeUserId, int visitId)
+        {
+            var employeeId = await _context.Employees
+                .AsNoTracking()
+                .Where(employee => employee.UserId == employeeUserId)
+                .Select(employee => (int?)employee.EmployeeId)
+                .SingleOrDefaultAsync();
+            if (!employeeId.HasValue)
+                return new EmployeeVisitCancellationResult(EmployeeVisitCancellationOutcome.Forbidden);
+
+            await using var transaction = _context.Database.IsRelational()
+                ? await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable)
+                : null;
+
+            var visit = await _context.Visits
+                .Include(item => item.Car).ThenInclude(car => car.Customer)
+                .Include(item => item.Branch)
+                .Include(item => item.Employee)
+                .Include(item => item.Services)
+                .SingleOrDefaultAsync(item => item.VisitId == visitId);
+            if (visit is null)
+                return new EmployeeVisitCancellationResult(EmployeeVisitCancellationOutcome.NotFound);
+            if (visit.EmployeeId != employeeId.Value)
+                return new EmployeeVisitCancellationResult(EmployeeVisitCancellationOutcome.Forbidden);
+            if (visit.Status == Status.Cancelled)
+                return new EmployeeVisitCancellationResult(EmployeeVisitCancellationOutcome.AlreadyCancelled);
+
+            // Items are still reserved before work starts. Once work is in progress or
+            // completed, keep the stock deduction because some products may be used.
+            if (visit.Status is not (Status.InProgress or Status.Completed))
+            {
+                var reservedProductIds = visit.Services
+                    .Where(service => service.Approved)
+                    .Select(service => service.ProductId)
+                    .ToList();
+                await RestockBranchStockAsync(visit.BranchId, reservedProductIds);
+            }
+
+            visit.Status = Status.Cancelled;
+            await _context.SaveChangesAsync();
+            if (transaction is not null)
+                await transaction.CommitAsync();
+
+            await NotifyVisitStatusChangedAsync(visit.Car.Customer.UserId, visit.VisitId, visit.Status);
+            return new EmployeeVisitCancellationResult(
+                EmployeeVisitCancellationOutcome.Cancelled,
+                MapToListItem(visit));
+        }
+
+        /// <inheritdoc/>
         public async Task<VisitListItemDto?> UpdateStatusAsync(int visitId, StatusUpdateDto dto)
         {
             var newStatus = VisitStatusHelper.FromApiString(dto.Status);
@@ -392,6 +449,12 @@ namespace CSMS.service.Visits
                 throw new InvalidOperationException(
                     $"'{dto.Status}' is not a valid status. Valid values: " +
                     string.Join(", ", VisitStatusHelper.ValidApiStrings));
+            if (newStatus.Value == Status.Cancelled)
+                throw new InvalidOperationException("Use the authorized visit cancellation action to cancel a visit.");
+
+            await using var transaction = _context.Database.IsRelational()
+                ? await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable)
+                : null;
 
             var visit = await _context.Visits
                 .Include(v => v.Car)
@@ -402,21 +465,14 @@ namespace CSMS.service.Visits
                 .FirstOrDefaultAsync(v => v.VisitId == visitId);
 
             if (visit is null) return null;
+            if (visit.Status == Status.Cancelled)
+                throw new InvalidOperationException("A cancelled visit cannot be changed.");
 
             bool statusChanged = visit.Status != newStatus.Value;
-            if (newStatus.Value == Status.Cancelled &&
-                visit.Status != Status.Cancelled &&
-                visit.Status != Status.Completed)
-            {
-                var reservedProductIds = visit.Services
-                    .Where(s => s.Approved)
-                    .Select(s => s.ProductId)
-                    .ToList();
-                await RestockBranchStockAsync(visit.BranchId, reservedProductIds);
-            }
-
             visit.Status = newStatus.Value;
             await _context.SaveChangesAsync();
+            if (transaction is not null)
+                await transaction.CommitAsync();
 
             if (statusChanged)
                 await NotifyVisitStatusChangedAsync(visit.Car?.Customer?.UserId, visit.VisitId, visit.Status);
@@ -427,10 +483,15 @@ namespace CSMS.service.Visits
         /// <inheritdoc/>
         public async Task<DiagnosisResponseDto?> SubmitDiagnosisAsync(string employeeUserId, int visitId, DiagnosisDto dto)
         {
+            await using var transaction = _context.Database.IsRelational()
+                ? await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable)
+                : null;
+
             var visit = await _context.Visits
                 .Include(v => v.Car)
                     .ThenInclude(car => car.Customer)
-                .FirstOrDefaultAsync(v => v.VisitId == visitId&&v.Employee!=null&&v.Employee.UserId == employeeUserId);
+                .FirstOrDefaultAsync(v => v.VisitId == visitId && v.Employee != null &&
+                    v.Employee.UserId == employeeUserId && v.Status != Status.Cancelled);
 
             if (visit is null) return null;
 
@@ -492,6 +553,9 @@ namespace CSMS.service.Visits
             }
 
             await _context.SaveChangesAsync();
+            if (transaction is not null)
+                await transaction.CommitAsync();
+
             await NotifyVisitStatusChangedAsync(visit.Car?.Customer?.UserId, visit.VisitId, visit.Status);
             await NotifyCustomerDiagnosisReadyAsync(visit);
 
@@ -758,11 +822,16 @@ namespace CSMS.service.Visits
         /// <inheritdoc/>
         public async Task<CompletionResponseDto?> CompleteVisitAsync(int visitId, CompletionDto dto)
         {
+            await using var transaction = _context.Database.IsRelational()
+                ? await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable)
+                : null;
+
             var visit = await _context.Visits
                 .Include(v => v.Car)
                     .ThenInclude(c => c.Customer)
                 .Include(v => v.Services)
-                .FirstOrDefaultAsync(v => v.VisitId == visitId&&v.Status!=Status.DiagnosesSentToCustomer&& v.Status != Status.Entered);
+                .FirstOrDefaultAsync(v => v.VisitId == visitId && v.Status != Status.DiagnosesSentToCustomer &&
+                    v.Status != Status.Entered && v.Status != Status.Cancelled);
 
             if (visit is null) return null;
 
@@ -783,30 +852,24 @@ namespace CSMS.service.Visits
                 if (firstSvc is not null)
                     firstSvc.Description = $"[COMPLETED] {dto.CompletionNotes} | {firstSvc.Description}";
             }
-            var activeEmergencyStatuses = EmergencyStatusHelper.ActiveStatuses;
             var request = await _context.EmergencyRequests
-                .Include(i => i.Driver)
-                .Include(i => i.Truck)
                 .Where(i => i.CarLicencePlate == visit.Car.LicencesPlate &&
-                            activeEmergencyStatuses.Contains(i.StatusEmergency))
+                            i.StatusEmergency == StatusEmergency.arrivedToBranch)
                 .OrderByDescending(i => i.EmergencyRequestId)
                 .FirstOrDefaultAsync();
             if (request is not null)
             {
+                // The driver and truck were released when the car reached the
+                // branch; completing service closes only the pending SOS record.
                 request.StatusEmergency = StatusEmergency.completed;
                 request.UpdatedAt = DateTime.UtcNow;
-                if (request.Driver is not null)
-                {
-                    request.Driver.IsAvailable = true;
-                }
-                if (request.Truck is not null)
-                {
-                    request.Truck.IsAvailable = true;
-                }
             }
 
             visit.Status = Status.Completed ;//if there is a emegency request for that car and this car is finoshed change the status of the emegency request 
             await _context.SaveChangesAsync();
+            if (transaction is not null)
+                await transaction.CommitAsync();
+
             await NotifyVisitStatusChangedAsync(visit.Car?.Customer?.UserId, visit.VisitId, visit.Status);
 
             return new CompletionResponseDto

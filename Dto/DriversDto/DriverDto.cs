@@ -4,7 +4,7 @@ namespace CSMS.Dto.DriversDto
 {
     public class DriverDto
     {
-        [Required]
+        [Required, StringLength(11, MinimumLength = 11), RegularExpression(@"^[0-9]{11}$", ErrorMessage = "Phone number must contain exactly 11 digits.")]
         public string PhoneNumber { get; set; } = string.Empty;
 
         [Required, EmailAddress]

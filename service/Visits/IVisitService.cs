@@ -34,9 +34,9 @@ namespace CSMS.service.Visits
         Task<VisitDetailDto?> GetBookingDetailAsync(string customerId, int visitId);
 
         /// <summary>
-        /// Cancels a visit by setting its status to <c>ended</c>.
-        /// Note: no dedicated "Cancelled" enum value exists; <c>ended</c> is used instead.
+        /// Cancels a visit only while it is still in <c>Entered</c> status.
         /// Returns the updated booking, or <c>null</c> if the visit was not found.
+        /// Throws <see cref="InvalidOperationException"/> if the visit has already started or changed status.
         /// </summary>
         Task<BookingResponseDto?> CancelBookingAsync(string customerId, int visitId, string? reason);
 
@@ -58,6 +58,9 @@ namespace CSMS.service.Visits
         /// same branch as the visit.
         /// </summary>
         Task<VisitAssignmentResult> AssignEmployeeAsync(string employeeUserId, int visitId);
+
+        /// <summary>Cancels an assigned visit as its employee, regardless of its current status.</summary>
+        Task<EmployeeVisitCancellationResult> CancelVisitAsEmployeeAsync(string employeeUserId, int visitId);
 
         /// <summary>
         /// Updates the status of a visit.
@@ -123,4 +126,10 @@ namespace CSMS.service.Visits
     public enum VisitAssignmentOutcome { Assigned, NotFound, AlreadyClaimed }
 
     public sealed record VisitAssignmentResult(VisitAssignmentOutcome Outcome, VisitListItemDto? Visit = null);
+
+    public enum EmployeeVisitCancellationOutcome { Cancelled, NotFound, Forbidden, AlreadyCancelled }
+
+    public sealed record EmployeeVisitCancellationResult(
+        EmployeeVisitCancellationOutcome Outcome,
+        VisitListItemDto? Visit = null);
 }

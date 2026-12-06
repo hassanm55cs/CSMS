@@ -88,6 +88,23 @@ namespace CSMS.Controllers
             }
         }
 
+        [HttpPost("{visitId:int}/cancel"), Authorize(Roles = "employee")]
+        public async Task<IActionResult> CancelVisitAsEmployee(int visitId)
+        {
+            if (Owner is null)
+                return Unauthorized(new { message = "User is not authenticated." });
+
+            var result = await _visitService.CancelVisitAsEmployeeAsync(Owner, visitId);
+            return result.Outcome switch
+            {
+                EmployeeVisitCancellationOutcome.Cancelled => Ok(result.Visit),
+                EmployeeVisitCancellationOutcome.NotFound => NotFound(new { message = $"Visit with id {visitId} was not found." }),
+                EmployeeVisitCancellationOutcome.Forbidden => Forbid(),
+                EmployeeVisitCancellationOutcome.AlreadyCancelled => Conflict(new { message = "This visit has already been cancelled." }),
+                _ => StatusCode(StatusCodes.Status500InternalServerError)
+            };
+        }
+
         // ══════════════════════════════════════════════════════════════
         // PUT /api/v1/visits/{visitId}/status
         // ══════════════════════════════════════════════════════════════

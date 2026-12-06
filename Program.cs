@@ -11,6 +11,7 @@ using CSMS.service.ChangePassword;
 using CSMS.service.ConfirmationEmail;
 using CSMS.service.Customer_serv;
 using CSMS.service.Driver_serv;
+using CSMS.service.Employee_serv;
 using CSMS.service.Emergency_serv;
 using CSMS.service.Emial;
 using CSMS.service.Inventory;
@@ -108,6 +109,7 @@ builder.Services.AddScoped<IRentalCarService, RentalCarService>();
 builder.Services.AddScoped<IEmergencyTruckService, EmergencyTruckService>();
 builder.Services.AddScoped<IEmergencyService, EmergencyService>();
 builder.Services.AddScoped<IDriverService, DriverService>();//IServiceScheduleService
+builder.Services.AddScoped<IEmployeeAdminService, EmployeeAdminService>();
 builder.Services.AddScoped<IServiceScheduleService,ServiceScheduleService>();
 
 
