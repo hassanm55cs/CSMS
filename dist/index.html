@@ -16,6 +16,11 @@
           if (palette) {
             document.documentElement.dataset.palette = palette;
           }
+          var language = localStorage.getItem('csms-language');
+          if (language === 'ar') {
+            document.documentElement.lang = 'ar';
+            document.documentElement.dir = 'rtl';
+          }
         } catch (e) {}
       })();
     </script>

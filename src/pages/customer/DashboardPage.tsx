@@ -6,7 +6,7 @@ import { Skel } from '../../components/ui/Skel';
 import { useT } from '../../i18n/useT';
 import { Icon } from '../../components/ui/Icon';
 import { Modal } from '../../components/ui/Modal';
-import { authorizedFetch } from '../../utils/adminApi';
+import { authorizedFetch, readApiError } from '../../utils/adminApi';
 import { useTheme } from '../../context/ThemeContext';
 import { translateBranchName, translateVehicleValue } from '../../i18n/translations';
 
@@ -72,8 +72,7 @@ export default function DashboardPage() {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (!response.ok) {
-          const error = await response.json().catch(() => null);
-          throw new Error(error?.message ?? error?.Message ?? `Could not load cars (${response.status}).`);
+          throw new Error(await readApiError(response, `Could not load cars (${response.status}).`));
         }
         const result = await response.json();
         if (active) setCars(result.data ?? result.Data ?? []);
@@ -117,8 +116,7 @@ export default function DashboardPage() {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (!response.ok) {
-          const error = await response.json().catch(() => null);
-          throw new Error(error?.message ?? error?.Message ?? `Could not load recent activity (${response.status}).`);
+          throw new Error(await readApiError(response, `Could not load recent activity (${response.status}).`));
         }
         const result = await response.json();
         const bookings = result.data ?? result.Data ?? [];
@@ -143,8 +141,7 @@ export default function DashboardPage() {
       try {
         const response = await fetch(`${API_URL}/service-schedules`);
         if (!response.ok) {
-          const error = await response.json().catch(() => null);
-          throw new Error(error?.message ?? error?.Message ?? `Could not load service intervals (${response.status}).`);
+          throw new Error(await readApiError(response, `Could not load service intervals (${response.status}).`));
         }
         const result = await response.json();
         if (active) setServiceSchedules(Array.isArray(result) ? result : result.data ?? result.Data ?? []);
@@ -196,8 +193,7 @@ export default function DashboardPage() {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!response.ok) {
-        const error = await response.json().catch(() => null);
-        throw new Error(error?.message ?? error?.Message ?? `Could not load visit details (${response.status}).`);
+        throw new Error(await readApiError(response, `Could not load visit details (${response.status}).`));
       }
       setVisitDetail(await response.json());
     } catch (error) {

@@ -34,6 +34,12 @@ interface RouteMapProps {
   branch?: LatLngPoint | null;
   /** Allow clicking on the map to pick coordinates */
   onPickLocation?: (latitude: number, longitude: number) => void;
+  /** Allow the destination/customer pin to be dragged to the selected point. */
+  draggableDestination?: boolean;
+  /** Display the browser's reported uncertainty around the destination pin. */
+  accuracyRadiusMeters?: number;
+  /** Keep the destination/customer label visible without enabling the full tracking legend. */
+  showDestinationLabel?: boolean;
   /** Show turn-by-turn navigation steps below the map */
   showTurnByTurn?: boolean;
   /** Show the C/D marker key on live driver tracking maps. */
@@ -49,6 +55,7 @@ interface RouteMapProps {
 }
 
 const DEFAULT_CENTER: [number, number] = [30.0444, 31.2357]; // Cairo fallback
+const ROUTE_CACHE_KEY = 'csms.lastEmergencyRoute';
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, character => ({
@@ -85,6 +92,9 @@ export function RouteMap({
   origin,
   branch,
   onPickLocation,
+  draggableDestination = false,
+  accuracyRadiusMeters,
+  showDestinationLabel = false,
   showTurnByTurn = false,
   showTrackingLegend = false,
   navigationEnabled = false,
@@ -99,6 +109,7 @@ export function RouteMap({
   const destinationMarkerRef = useRef<L.Marker | null>(null);
   const originMarkerRef = useRef<L.Marker | null>(null);
   const branchMarkerRef = useRef<L.Marker | null>(null);
+  const accuracyCircleRef = useRef<L.Circle | null>(null);
   const destinationLabelRef = useRef<L.Tooltip | null>(null);
   const originLabelRef = useRef<L.Tooltip | null>(null);
   const routeLineRef = useRef<L.Polyline | null>(null);
@@ -128,6 +139,10 @@ export function RouteMap({
 
     maplibreGL({ style: 'https://tiles.openfreemap.org/styles/liberty' }).addTo(map);
 
+    const routePane = map.createPane('csmsRoutePane');
+    routePane.style.zIndex = '450';
+    routePane.style.pointerEvents = 'none';
+
     const group = L.layerGroup().addTo(map);
     map.on('click', (event: L.LeafletMouseEvent) => {
       if (pickHandlerRef.current) {
@@ -152,10 +167,22 @@ export function RouteMap({
       window.clearTimeout(resizeTimer);
       resizeObserver?.disconnect();
       routeRequestRef.current?.abort();
+      routeRequestRef.current = null;
+      routeRequestDestinationRef.current = null;
       if (markerAnimationRef.current !== null) cancelAnimationFrame(markerAnimationRef.current);
+      markerAnimationRef.current = null;
       map.remove();
       mapRef.current = null;
       layerGroupRef.current = null;
+      destinationMarkerRef.current = null;
+      originMarkerRef.current = null;
+      branchMarkerRef.current = null;
+      accuracyCircleRef.current = null;
+      routeLineRef.current = null;
+      destinationRef.current = null;
+      fittedRouteRef.current = false;
+      initialViewRef.current = false;
+      lastRoutedOriginRef.current = null;
       destinationLabelRef.current = null;
       originLabelRef.current = null;
     };
@@ -190,15 +217,26 @@ export function RouteMap({
       }
 
       if (!markerRef.current) {
-        markerRef.current = L.marker([point.latitude, point.longitude], {
+        const createdMarker = L.marker([point.latitude, point.longitude], {
           icon: createPinIcon(color, glyph, glyph === 'C' && showTrackingLegend ? point.label || 'Customer' : undefined),
           zIndexOffset: glyph === 'C' ? 1000 : 0,
+          draggable: glyph === 'C' && draggableDestination,
         }).addTo(group);
-        markerRef.current.bindTooltip(point.label || glyph, {
+        markerRef.current = createdMarker;
+        createdMarker.bindTooltip(point.label || glyph, {
           direction: glyph === 'C' ? 'right' : 'top',
           offset: glyph === 'C' ? [18, 0] : [0, -14],
           opacity: 0.98,
         });
+        if (glyph === 'C' && draggableDestination) {
+          createdMarker.on('dragend', () => {
+            const movedTo = createdMarker.getLatLng();
+            pickHandlerRef.current?.(
+              Number(movedTo.lat.toFixed(6)),
+              Number(movedTo.lng.toFixed(6)),
+            );
+          });
+        }
         return;
       }
 
@@ -213,15 +251,21 @@ export function RouteMap({
 
       if (!animate || start.distanceTo(target) > 1200) {
         marker.setLatLng(target);
+        if (animate && followOrigin) {
+          map.panTo(target, { animate: true, duration: 4.4, easeLinearity: 0.18 });
+        }
         return;
       }
 
       if (markerAnimationRef.current !== null) cancelAnimationFrame(markerAnimationRef.current);
       const startedAt = performance.now();
-      const duration = 850;
+      // Driver GPS is uploaded about every five seconds. Interpolate almost
+      // the full interval so the pin keeps moving instead of jumping, then
+      // sitting still until the next GPS update arrives.
+      const duration = 4400;
       const step = (now: number) => {
         const progress = Math.min(1, (now - startedAt) / duration);
-        const eased = 1 - Math.pow(1 - progress, 3);
+        const eased = progress;
         marker.setLatLng([
           start.lat + (target.lat - start.lat) * eased,
           start.lng + (target.lng - start.lng) * eased,
@@ -230,11 +274,35 @@ export function RouteMap({
         else markerAnimationRef.current = null;
       };
       markerAnimationRef.current = requestAnimationFrame(step);
+      if (followOrigin) {
+        map.panTo(target, { animate: true, duration: 4.4, easeLinearity: 0.18 });
+      }
     };
 
     updateMarker(destinationMarkerRef, destination, '#dc2626', 'C');
     updateMarker(originMarkerRef, origin, '#2563eb', 'D', true);
     updateMarker(branchMarkerRef, branch, '#059669', 'B');
+
+    if (destination && accuracyRadiusMeters && accuracyRadiusMeters > 0) {
+      const center = [destination.latitude, destination.longitude] as [number, number];
+      if (!accuracyCircleRef.current) {
+        accuracyCircleRef.current = L.circle(center, {
+          radius: accuracyRadiusMeters,
+          color: '#dc2626',
+          weight: 1,
+          opacity: 0.75,
+          fillColor: '#ef4444',
+          fillOpacity: 0.12,
+          interactive: false,
+        }).addTo(map);
+      } else {
+        accuracyCircleRef.current.setLatLng(center);
+        accuracyCircleRef.current.setRadius(accuracyRadiusMeters);
+      }
+    } else if (accuracyCircleRef.current) {
+      map.removeLayer(accuracyCircleRef.current);
+      accuracyCircleRef.current = null;
+    }
 
     const updateTrackingLabel = (
       labelRef: MutableRefObject<L.Tooltip | null>,
@@ -242,7 +310,10 @@ export function RouteMap({
       markerLetter: 'C' | 'D',
       fallbackLabel: string,
     ) => {
-      if (!showTrackingLegend || !point) {
+      const shouldShowLabel = markerLetter === 'C'
+        ? showTrackingLegend || showDestinationLabel
+        : showTrackingLegend;
+      if (!shouldShowLabel || !point) {
         if (labelRef.current) map.removeLayer(labelRef.current);
         labelRef.current = null;
         return;
@@ -276,7 +347,9 @@ export function RouteMap({
       const bounds = [destination, origin, branch]
         .filter((point): point is LatLngPoint => Boolean(point))
         .map(point => [point.latitude, point.longitude] as [number, number]);
-      if (bounds.length === 1) map.setView(bounds[0], 14);
+      if (destination && accuracyCircleRef.current && accuracyRadiusMeters && accuracyRadiusMeters > 250) {
+        map.fitBounds(accuracyCircleRef.current.getBounds(), { padding: [24, 24], maxZoom: 14 });
+      } else if (bounds.length === 1) map.setView(bounds[0], 14);
       else if (bounds.length > 1) map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
       if (bounds.length > 0) initialViewRef.current = true;
     }
@@ -285,10 +358,14 @@ export function RouteMap({
     origin?.latitude, origin?.longitude, origin?.label,
     branch?.latitude, branch?.longitude, branch?.label,
     showTrackingLegend,
+    followOrigin,
+    draggableDestination,
+    accuracyRadiusMeters,
+    showDestinationLabel,
   ]);
 
-  // Recalculate the road route only when the driver has moved enough or at most
-  // every 15 seconds. GPS marker animation remains immediate between route calls.
+  // Recalculate the road route after meaningful movement or every 20 seconds.
+  // Keep the direct connector visible while the road route is being refreshed.
   useEffect(() => {
     const map = mapRef.current;
     const group = layerGroupRef.current;
@@ -300,7 +377,7 @@ export function RouteMap({
       routeRequestDestinationRef.current = null;
       lastRoutedOriginRef.current = null;
       fittedRouteRef.current = false;
-      if (routeLineRef.current) group.removeLayer(routeLineRef.current);
+      if (routeLineRef.current) map.removeLayer(routeLineRef.current);
       routeLineRef.current = null;
       setRouteSummary(null);
       setRouteError(false);
@@ -319,7 +396,7 @@ export function RouteMap({
       ? L.latLng(previous.latitude, previous.longitude).distanceTo([origin.latitude, origin.longitude])
       : Number.POSITIVE_INFINITY;
     const destinationChanged = previous?.destinationKey !== destinationKey;
-    const refreshDue = !previous || destinationChanged || movedMeters >= 120 || Date.now() - previous.at >= 15000;
+    const refreshDue = !previous || destinationChanged || movedMeters >= 220 || Date.now() - previous.at >= 20000;
     if (!refreshDue) return;
 
     lastRoutedOriginRef.current = {
@@ -339,23 +416,68 @@ export function RouteMap({
 
     const updateRouteLine = (points: L.LatLngExpression[], fallback = false) => {
       const style: L.PolylineOptions = fallback
-        ? { color: '#2563eb', weight: 3, dashArray: '6 8', opacity: 0.7 }
-        : { color: '#2563eb', weight: 4, opacity: 0.85 };
+        ? { color: '#075de8', weight: 5, dashArray: '9 7', opacity: 0.98, lineCap: 'round', pane: 'csmsRoutePane', interactive: false }
+        : { color: '#075de8', weight: 5, opacity: 0.95, lineCap: 'round', pane: 'csmsRoutePane', interactive: false };
       if (routeLineRef.current) {
         routeLineRef.current.setLatLngs(points);
         routeLineRef.current.setStyle(style);
       } else {
-        routeLineRef.current = L.polyline(points, style).addTo(group);
+        routeLineRef.current = L.polyline(points, style).addTo(map);
       }
       if (!fittedRouteRef.current) {
         map.fitBounds(routeLineRef.current.getBounds(), { padding: [36, 36], maxZoom: 15 });
         fittedRouteRef.current = true;
-      } else if (followOrigin) {
-        map.panTo([routeOrigin.latitude, routeOrigin.longitude], { animate: true, duration: 0.45 });
       }
     };
 
+    // Restore the previous road line immediately when returning to this page.
+    // The map itself is unmounted during route navigation, so its Leaflet layers
+    // need to be reconstructed from the browser's cached route data.
+    let initialRoute: [number, number][] | null = null;
+    try {
+      const cachedValue = localStorage.getItem(ROUTE_CACHE_KEY) ?? sessionStorage.getItem(ROUTE_CACHE_KEY);
+      const cached = JSON.parse(cachedValue ?? 'null') as {
+        origin?: { latitude?: number; longitude?: number };
+        destination?: { latitude?: number; longitude?: number };
+        points?: [number, number][];
+      } | null;
+      const originDistance = cached?.origin && Number.isFinite(cached.origin.latitude) && Number.isFinite(cached.origin.longitude)
+        ? L.latLng(cached.origin.latitude!, cached.origin.longitude!).distanceTo([routeOrigin.latitude, routeOrigin.longitude])
+        : Number.POSITIVE_INFINITY;
+      const destinationDistance = cached?.destination && Number.isFinite(cached.destination.latitude) && Number.isFinite(cached.destination.longitude)
+        ? L.latLng(cached.destination.latitude!, cached.destination.longitude!).distanceTo([routeDestination.latitude, routeDestination.longitude])
+        : Number.POSITIVE_INFINITY;
+      if (
+        originDistance <= 1500 && destinationDistance <= 100 &&
+        Array.isArray(cached?.points) && cached.points.length > 1 &&
+        cached.points.every(point => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite))
+      ) {
+        // A cached route may start behind the driver after a reload. Reattach
+        // it to the restored GPS point and keep only the remaining road path.
+        let closestIndex = 0;
+        let closestDistance = Number.POSITIVE_INFINITY;
+        cached.points.forEach((point, index) => {
+          const distance = L.latLng(point[0], point[1]).distanceTo([routeOrigin.latitude, routeOrigin.longitude]);
+          if (distance < closestDistance) {
+            closestDistance = distance;
+            closestIndex = index;
+          }
+        });
+        initialRoute = [
+          [routeOrigin.latitude, routeOrigin.longitude],
+          ...cached.points.slice(Math.min(closestIndex + 1, cached.points.length - 1)),
+        ];
+      }
+    } catch {
+      // Ignore unavailable or malformed session cache and draw a direct connector.
+    }
+    updateRouteLine(initialRoute ?? [
+      [routeOrigin.latitude, routeOrigin.longitude],
+      [routeDestination.latitude, routeDestination.longitude],
+    ], !initialRoute);
+
     const loadRoute = async () => {
+      const routeTimeout = window.setTimeout(() => controller.abort(), 10000);
       try {
         const url = `https://router.project-osrm.org/route/v1/driving/${routeOrigin.longitude},${routeOrigin.latitude};${routeDestination.longitude},${routeDestination.latitude}?overview=full&geometries=geojson&steps=true`;
         const response = await fetch(url, { signal: controller.signal });
@@ -368,7 +490,20 @@ export function RouteMap({
           ([lng, lat]: [number, number]) => [lat, lng],
         );
         if (controller.signal.aborted) return;
-        if (coords.length > 1) updateRouteLine(coords);
+        if (coords.length > 1) {
+          updateRouteLine(coords);
+          try {
+            const serializedRoute = JSON.stringify({
+              origin: { latitude: routeOrigin.latitude, longitude: routeOrigin.longitude },
+              destination: { latitude: routeDestination.latitude, longitude: routeDestination.longitude },
+              points: coords,
+            });
+            localStorage.setItem(ROUTE_CACHE_KEY, serializedRoute);
+            sessionStorage.setItem(ROUTE_CACHE_KEY, serializedRoute);
+          } catch {
+            // The live route still works when browser storage is unavailable.
+          }
+        }
 
         const rawSteps = route.legs?.[0]?.steps ?? [];
         setRouteSummary({
@@ -389,6 +524,7 @@ export function RouteMap({
           setRouteSummary(null);
         }
       } finally {
+        window.clearTimeout(routeTimeout);
         if (routeRequestRef.current === controller) {
           routeRequestRef.current = null;
           routeRequestDestinationRef.current = null;

@@ -274,8 +274,12 @@ export default function AdminDriversPage() {
               className="inp mt-1"
               type="tel"
               required
+              inputMode="numeric"
+              maxLength={11}
+              pattern="[0-9]{11}"
+              title="Enter exactly 11 digits."
               value={form.phoneNumber}
-              onChange={event => setForm({ ...form, phoneNumber: event.target.value })}
+              onChange={event => setForm({ ...form, phoneNumber: event.target.value.replace(/\D/g, '').slice(0, 11) })}
             />
           </label>
           <label className="text-xs" style={{ color: 'var(--text-3)' }}>
@@ -374,8 +378,13 @@ export default function AdminDriversPage() {
                   <input
                     className="inp mt-1"
                     type="tel"
+                    required
+                    inputMode="numeric"
+                    maxLength={11}
+                    pattern="[0-9]{11}"
+                    title="Enter exactly 11 digits."
                     value={driver.phoneNumber}
-                    onChange={event => changeField(driver.driverId, 'phoneNumber', event.target.value)}
+                    onChange={event => changeField(driver.driverId, 'phoneNumber', event.target.value.replace(/\D/g, '').slice(0, 11))}
                   />
                 </label>
                 <label className="text-xs" style={{ color: 'var(--text-3)' }}>

@@ -203,6 +203,21 @@ export default function EmployeeVisitsPage() {
     finally { setBusy(false); }
   };
 
+  const cancelSelectedVisit = async () => {
+    if (!selected || normalizeStatus(selected.status) === 'cancelled' || !window.confirm(t.cancelVisitConfirm)) return;
+    setBusy(true); setError(''); setSuccess('');
+    try {
+      const result = await adminApi<EmployeeVisit>(`/visits/${selected.visitId}/cancel`, { method: 'POST' });
+      const nextStatus = result.status ?? (result as any).Status ?? 'Cancelled';
+      setSelected(current => current ? { ...current, status: nextStatus } : null);
+      setSuccess(t.visitCancelled);
+      setDrafts([]);
+      await refreshVisits();
+    } catch (cause) {
+      setError(apiError(cause, 'Could not cancel this visit.'));
+    } finally { setBusy(false); }
+  };
+
   const openVisitFromList = (visitId: number) => {
     const params = new URLSearchParams(searchParams);
     params.set('visitId', String(visitId));
@@ -231,7 +246,7 @@ export default function EmployeeVisitsPage() {
   const customerSelectedProductIds = new Set(services.filter(item => item.approved).map(item => item.product?.productId).filter((id): id is number => typeof id === 'number'));
 
   if (selected) return <div key={`visit-detail-${selected.visitId}`} className="page-in visit-detail-view w-full min-w-0 p-3 sm:p-6 max-w-5xl mx-auto overflow-x-hidden">
-    <div className="flex flex-wrap items-start gap-3 mb-5 min-w-0"><button onClick={closeVisit} className="btn btn-secondary btn-sm flex-shrink-0">← {isHistory ? t.backToHistory : t.backToOpenVisits}</button><div className="flex-1 min-w-0"><h1 className="font-bold text-xl break-words" style={{ color: 'var(--text)' }}>{selected.bookingReference}</h1><p className="text-sm mt-1 break-words" style={{ color: 'var(--text-3)' }}>{selected.carCompany} {selected.carModel} · {selected.carLicencePlate} · {selected.serviceDate}</p></div><VisitStatusBadge status={selected.status} /></div>
+    <div className="flex flex-wrap items-start gap-3 mb-5 min-w-0"><button onClick={closeVisit} className="btn btn-secondary btn-sm flex-shrink-0">← {isHistory ? t.backToHistory : t.backToOpenVisits}</button><div className="flex-1 min-w-0"><h1 className="font-bold text-xl break-words" style={{ color: 'var(--text)' }}>{selected.bookingReference}</h1><p className="text-sm mt-1 break-words" style={{ color: 'var(--text-3)' }}>{selected.carCompany} {selected.carModel} · {selected.carLicencePlate} · {selected.serviceDate}</p></div><VisitStatusBadge status={selected.status} />{status !== 'cancelled' && <button type="button" onClick={() => void cancelSelectedVisit()} disabled={busy || loadingDetail} className="btn btn-ghost btn-sm text-red-500">{busy ? t.cancellingVisit : t.cancelVisit}</button>}</div>
     {error && <div className="card mb-4 text-sm" role="alert" style={{ color: 'var(--sos)' }}>{error}</div>}
     {success && <div className="card mb-4 text-sm" role="status" style={{ color: 'var(--s-completed)' }}>{success}</div>}
     {loadingDetail ? <div className="card min-w-0 text-sm" style={{ color: 'var(--text-3)' }}>{t.loadingVisitProducts}</div> : <div className="grid min-w-0 grid-cols-1 lg:grid-cols-5 gap-4">

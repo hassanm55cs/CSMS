@@ -7,7 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useT } from '../../i18n/useT';
 import { useTheme } from '../../context/ThemeContext';
 import { Icon } from '../../components/ui/Icon';
-import { authorizedFetch } from '../../utils/adminApi';
+import { authorizedFetch, readApiError } from '../../utils/adminApi';
 import { translateVehicleValue } from '../../i18n/translations';
 
 type ProfileData = { fullName: string; email: string; phone: string; address: string };
@@ -20,14 +20,6 @@ const API_URL = ((import.meta.env.VITE_API_URL as string | undefined) || 'https:
 const fuelNames = ['Gasoline', 'Diesel', 'Electric', 'Hybrid'];
 const engineNames = ['Turbocharged', 'Naturally aspirated', 'Supercharged'];
 const enumLabel = (value: string | number, names: string[]) => typeof value === 'number' ? names[value] ?? String(value) : value;
-
-async function readApiError(response: Response) {
-  const body = await response.json().catch(() => null);
-  if (typeof body === 'string') return body;
-  if (body?.message || body?.Message || body?.title) return body.message ?? body.Message ?? body.title;
-  if (body?.errors) return Object.values(body.errors).flat().join(' ');
-  return `Request failed (${response.status}).`;
-}
 
 export default function ProfilePage() {
   const { logout } = useAuth();
@@ -156,49 +148,51 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="page-in p-4 sm:p-6 pb-6 max-w-xl mx-auto">
+    <div className={'page-in profile-page p-4 sm:p-6 pb-6 max-w-xl mx-auto' + (!loading && !pageError ? ' profile-data-ready' : '')}>
       {pageError && <div className="card mb-4 text-sm" role="alert" style={{ borderColor: 'var(--sos)', color: 'var(--sos)' }}>{pageError}</div>}
       {loading && <div className="card mb-4 text-sm" style={{ color: 'var(--text-3)' }}>{t.profileLoading}</div>}
       {/* Profile card */}
-      <div className="card mb-4">
-        <div className="flex items-center gap-4 mb-4">
-          <div className="w-16 h-16 rounded-full flex items-center justify-center text-2xl font-bold text-white flex-shrink-0"
-            style={{ background: 'var(--primary)' }} aria-label={t.profileAvatar}>
-            {name[0]}
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="font-bold text-lg" style={{ color: 'var(--text)' }}>{name}</div>
-            <div className="text-sm" style={{ color: 'var(--text-3)' }}>{profile?.email ?? ''}</div>
-          </div>
-          <button onClick={() => setEditMode(v => !v)} className="btn btn-ghost btn-sm" aria-label={t.editProfile}>
-            {editMode ? t.cancel : t.edit}
-          </button>
-        </div>
-        {editMode ? (
-          <div className="space-y-3">
-            <Field label={t.fullName}>
-              <input required maxLength={30} type="text" className="inp" value={name} onChange={e => setName(e.target.value)} />
-            </Field>
-            <Field label={t.phoneLabel}>
-              <input required maxLength={11} type="tel" className="inp" value={phone} onChange={e => setPhone(e.target.value)} />
-            </Field>
-            <Field label={t.addressLabel}>
-              <input required type="text" className="inp" value={address} onChange={e => setAddress(e.target.value)} maxLength={50} />
-            </Field>
-            <div className="flex gap-2">
-              <button onClick={() => setEditMode(false)} className="btn btn-secondary flex-1">{t.cancel}</button>
-              <button onClick={saveProfile} disabled={saving || !token} className="btn btn-primary flex-1">{saving ? t.saving : t.save}</button>
+      <div className="card mb-4 profile-data-card">
+        <div className="profile-data-content">
+          <div className="flex items-center gap-4 mb-4">
+            <div className="w-16 h-16 rounded-full flex items-center justify-center text-2xl font-bold text-white flex-shrink-0"
+              style={{ background: 'var(--primary)' }} aria-label={t.profileAvatar}>
+              {name[0]}
             </div>
+            <div className="flex-1 min-w-0">
+              <div className="font-bold text-lg" style={{ color: 'var(--text)' }}>{name}</div>
+              <div className="text-sm" style={{ color: 'var(--text-3)' }}>{profile?.email ?? ''}</div>
+            </div>
+            <button onClick={() => setEditMode(v => !v)} className="btn btn-ghost btn-sm" aria-label={t.editProfile}>
+              {editMode ? t.cancel : t.edit}
+            </button>
           </div>
-        ) : (
-          <div className="space-y-2 text-sm">
-            {[[ t.emailLabel, profile?.email ?? '' ], [ t.phoneLabel, phone ], [ t.addressLabel, address ]].map(([label, value]) => (
-              <div key={label as string} className="flex items-center gap-2" style={{ color: 'var(--text-2)' }}>
-                <span style={{ color: 'var(--text-3)' }}>{label}:</span><span className="font-medium">{value}</span>
+          {editMode ? (
+            <div className="space-y-3">
+              <Field label={t.fullName}>
+                <input required maxLength={30} type="text" className="inp" value={name} onChange={e => setName(e.target.value)} />
+              </Field>
+              <Field label={t.phoneLabel}>
+                <input required maxLength={11} type="tel" className="inp" value={phone} onChange={e => setPhone(e.target.value)} />
+              </Field>
+              <Field label={t.addressLabel}>
+                <input required type="text" className="inp" value={address} onChange={e => setAddress(e.target.value)} maxLength={50} />
+              </Field>
+              <div className="flex gap-2">
+                <button onClick={() => setEditMode(false)} className="btn btn-secondary flex-1">{t.cancel}</button>
+                <button onClick={saveProfile} disabled={saving || !token} className="btn btn-primary flex-1">{saving ? t.saving : t.save}</button>
               </div>
-            ))}
-          </div>
-        )}
+            </div>
+          ) : (
+            <div className="space-y-2 text-sm">
+              {[[ t.emailLabel, profile?.email ?? '' ], [ t.phoneLabel, phone ], [ t.addressLabel, address ]].map(([label, value]) => (
+                <div key={label as string} className="flex items-center gap-2" style={{ color: 'var(--text-2)' }}>
+                  <span style={{ color: 'var(--text-3)' }}>{label}:</span><span className="font-medium">{value}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* My Cars */}
@@ -207,24 +201,27 @@ export default function ProfilePage() {
           <h2 className="font-bold text-base" style={{ color: 'var(--text)' }}>{t.myCars}</h2>
           <button onClick={() => setShowAddCar(true)} disabled={loading || !token} className="btn btn-primary btn-sm">+ {t.addCar}</button>
         </div>
-        {cars.length === 0 ? (
-          loading ? <div className="text-sm" style={{ color: 'var(--text-3)' }}>{t.loadingCars}</div> :
-          <EmptyState icon="" title={t.noCars} desc={t.addCarBooking} />
-        ) : (
-          <div className="space-y-3">
-            {cars.map(car => (
-              <div key={car.licencePlate} className="flex items-center gap-3 p-3 rounded-xl" style={{ background: 'var(--surface-2)' }}>
-                <span className="text-primary"><Icon name="car" size={24} /></span>
-                <div className="flex-1 min-w-0">
-                  <div className="font-semibold text-sm" style={{ color: 'var(--text)' }}>{car.carCompany} {car.model} ({car.manufactureDate?.slice(0, 4)})</div>
-                  <div className="text-xs font-mono mt-0.5" style={{ color: 'var(--text-3)' }}>{car.licencePlate}</div>
-                  <div className="text-xs mt-1" style={{ color: 'var(--text-4)' }}>{translateVehicleValue(car.color, lang)} · {translateVehicleValue(enumLabel(car.fuelType, fuelNames), lang)} · {car.currentKm.toLocaleString()} {t.kilometres} · {translateVehicleValue(enumLabel(car.engineType, engineNames), lang)}</div>
-                </div>
-                <div className="flex gap-1">
-                  <button onClick={() => deleteCar(car.licencePlate)} className="btn btn-ghost btn-sm" aria-label={`${t.deleteCar} ${car.licencePlate}`} title={t.deleteCar}>×</button>
-                </div>
+        {loading ? <div className="text-sm" style={{ color: 'var(--text-3)' }}>{t.loadingCars}</div> : (
+          <div className="profile-cars-data">
+            {cars.length === 0 ? (
+              <EmptyState icon="" title={t.noCars} desc={t.addCarBooking} />
+            ) : (
+              <div className="space-y-3">
+                {cars.map(car => (
+                  <div key={car.licencePlate} className="flex items-center gap-3 p-3 rounded-xl" style={{ background: 'var(--surface-2)' }}>
+                    <span className="text-primary"><Icon name="car" size={24} /></span>
+                    <div className="flex-1 min-w-0">
+                      <div className="font-semibold text-sm" style={{ color: 'var(--text)' }}>{car.carCompany} {car.model} ({car.manufactureDate?.slice(0, 4)})</div>
+                      <div className="text-xs font-mono mt-0.5" style={{ color: 'var(--text-3)' }}>{car.licencePlate}</div>
+                      <div className="text-xs mt-1" style={{ color: 'var(--text-4)' }}>{translateVehicleValue(car.color, lang)} · {translateVehicleValue(enumLabel(car.fuelType, fuelNames), lang)} · {car.currentKm.toLocaleString()} {t.kilometres} · {translateVehicleValue(enumLabel(car.engineType, engineNames), lang)}</div>
+                    </div>
+                    <div className="flex gap-1">
+                      <button onClick={() => deleteCar(car.licencePlate)} className="btn btn-ghost btn-sm" aria-label={`${t.deleteCar} ${car.licencePlate}`} title={t.deleteCar}>×</button>
+                    </div>
+                  </div>
+                ))}
               </div>
-            ))}
+            )}
           </div>
         )}
       </div>

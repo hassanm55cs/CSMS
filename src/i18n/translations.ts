@@ -1,6 +1,20 @@
 export const T = {
   en: {
     appName: 'CSMS', tagline: 'Drive Forward with Confidence',
+    authKicker: 'CSMS · DRIVE WITH CONFIDENCE', authPortal: 'SECURE ACCOUNT PORTAL',
+    authShowroomDescription: 'Book maintenance, rent a car, or request emergency help — all in one place.',
+    authSignInHelp: 'Enter your credentials to sign in.', authRegisterHelp: 'Join CSMS today.',
+    authBranches: 'Branches', authFleetCars: 'Fleet Cars', authSupport: 'Support',
+    emailRequired: 'Email is required.', invalidEmail: 'Enter a valid email address.',
+    passwordRequired: 'Password is required.', loginPasswordMinLength: 'Password must be at least 6 characters.',
+    nameRequired: 'Name is required.', phoneRequired: 'Phone number is required.', addressRequired: 'Address is required.',
+    confirmPasswordRequired: 'Confirm your password.', loginFailed: 'Unable to sign in. Check your email and password.',
+    unsupportedRole: 'This account role is not supported by the available workspaces.',
+    accountCreateFailed: 'Unable to create the account.', serviceConnectionFailed: 'Unable to connect to the service.',
+    accountCreated: 'Account created. Please sign in.',
+    switchToArabic: 'Switch to Arabic', switchToEnglish: 'Switch to English',
+    switchToLightMode: 'Switch to light mode', switchToDarkMode: 'Switch to dark mode',
+    showPassword: 'Show password', hidePassword: 'Hide password', togglePasswordVisibility: 'Toggle password visibility',
     signIn: 'Sign In', createAccount: 'Create Account', email: 'Email address',
     password: 'Password', confirmPassword: 'Confirm Password',
     fullName: 'Full Name', phone: 'Phone Number', address: 'Address',
@@ -41,7 +55,9 @@ export const T = {
     driverLastLocation: 'Showing the driver’s last reported location', driverWaitingGps: 'Driver assigned. Waiting for GPS; the driver needs to open dispatch and allow location access.',
     driverTrackingPending: 'Live driver tracking will appear here after a driver accepts your request.',
     assignedTowDriver: 'Assigned tow truck driver', estimatedArrival: 'Estimated arrival', callDriver: 'Call',
-    cancelRequest: 'Cancel request', cancelling: 'Cancelling…', newEmergencyRequest: 'New emergency request', back: 'Back',
+    cancelRequest: 'Cancel request', cancelling: 'Cancelling…', sosCancelUnavailableAfterArrival: 'You can’t cancel this request after the driver arrives.', newEmergencyRequest: 'New emergency request',
+    sosNewRequestForAnotherCar: 'Request help for another car', sosCarHasOpenRequest: 'Open emergency request',
+    sosNoOtherCarAvailable: 'Every registered car already has an open emergency request.', back: 'Back',
     bookingConfirmed: 'Booking confirmed', bookingReference: 'Booking reference', bookAnother: 'Book another', viewVisits: 'View visits',
     bookingTitle: 'Book a service', loadingCarsBranches: 'Loading your cars and branches…', addCarStart: 'Add a car to get started',
     bookingLinkedCar: 'Bookings are linked to one of your customer cars.', goToProfile: 'Go to profile', next: 'Next',
@@ -62,6 +78,8 @@ export const T = {
     selected: 'selected', done: 'Done', branchClosedDays: 'This branch is closed on Fridays and Saturdays.', previousMonth: 'Previous month', nextMonth: 'Next month', clearDate: 'Clear date',
     visitsHistoryDescription: 'Your service visit history. Select a visit to see its services or confirm recommendations.', loadingVisits: 'Loading visits…',
     noVisits: 'You don’t have any visits yet.', previous: 'Previous', nextPage: 'Next', loadingVisitDetails: 'Loading visit details…',
+    cancelVisit: 'Cancel visit', cancellingVisit: 'Cancelling visit…', cancelVisitConfirm: 'Cancel this visit? This action cannot be undone.',
+    visitCancelled: 'Visit cancelled.', visitCancelUnavailable: 'This visit can no longer be cancelled because work has started or its status changed.', visitCancelFailed: 'Could not cancel this visit.',
     noServicesVisit: 'No services have been added to this visit yet.', approvedServicesTotal: 'Approved services total', awaitDecision: 'Awaiting your decision', accept: 'Accept', reject: 'Reject',
     visitNotifications: 'Visit notifications', notificationsDescription: 'Booking, diagnosis, service, and completion updates.',
     sosNotifications: 'SOS notifications', sosNotificationsDescription: 'Emergency request and driver status updates.',
@@ -95,6 +113,12 @@ export const T = {
     toggleAvailability: 'Toggle availability', dispatchTab: 'Dispatch', historyTab: 'History', changePassword: 'Change password',
     loadingDispatch: 'Loading dispatch workspace…', updateDefaultPassword: 'Update the default password provided by your administrator.',
     currentPassword: 'Current password', newPassword: 'New password', confirmNewPassword: 'Confirm new password', updatePassword: 'Update password', updating: 'Updating…',
+    passwordMinLengthError: 'New password must be at least 10 characters.', passwordsMustMatch: 'The new password and confirmation do not match.', passwordChangedSuccessfully: 'Password changed successfully.',
+    passwordRequirements: 'Use at least 10 characters, including an uppercase letter, a lowercase letter, a number, and a special character such as ! or #.',
+    registrationPasswordRequirements: 'Use at least 8 characters, including an uppercase letter, a lowercase letter, a number, and a special character such as ! or #.',
+    passwordNeedsSpecial: 'Add a special character such as !, #, or @ to the password.', passwordNeedsNumber: 'Add at least one number to the password.',
+    passwordNeedsUppercase: 'Add at least one uppercase letter to the password.', passwordNeedsLowercase: 'Add at least one lowercase letter to the password.',
+    passwordMinLengthRegistration: 'Password must be at least 8 characters.',
     noDriverHistory: 'No completed or cancelled emergency jobs yet.', activeJob: 'Active job', call: 'Call', locationAutoShare: 'Location sharing is automatic while this job is active.',
     startDriving: 'Start driving', markArrived: 'Mark arrived at customer', completeJob: 'Complete job', cancelJob: 'Cancel job',
     gpsWithinRadius: 'GPS confirms you are within 100 meters of the customer.', gpsOutsideRadius: 'from the customer. Mark arrived within 100 meters.', waitingGpsDistance: 'Waiting for GPS to confirm your distance from the customer.',
@@ -148,12 +172,26 @@ export const T = {
     requestTow: 'Request a tow truck', emergencyAssistance: 'Emergency assistance', chooseEmergency: 'What is the problem?',
   },
   ar: {
-    appName: 'CSMS', tagline: 'تقدّم بثقة',
+    appName: 'CSMS', tagline: 'انطلق بثقة',
+    authKicker: 'خدمات سيارتك بثقة', authPortal: 'بوابة آمنة لحسابك',
+    authShowroomDescription: 'احجز صيانة سيارتك، أو استأجر سيارة، أو اطلب المساعدة الطارئة — كل ذلك في مكان واحد.',
+    authSignInHelp: 'أدخل بيانات حسابك لتسجيل الدخول.', authRegisterHelp: 'أنشئ حساباً لإدارة خدمات سيارتك.',
+    authBranches: 'الفروع', authFleetCars: 'سيارات الأسطول', authSupport: 'دعم على مدار الساعة',
+    emailRequired: 'البريد الإلكتروني مطلوب.', invalidEmail: 'أدخل بريداً إلكترونياً صحيحاً.',
+    passwordRequired: 'كلمة المرور مطلوبة.', loginPasswordMinLength: 'يجب ألا تقل كلمة المرور عن ٦ أحرف.',
+    nameRequired: 'الاسم مطلوب.', phoneRequired: 'رقم الهاتف مطلوب.', addressRequired: 'العنوان مطلوب.',
+    confirmPasswordRequired: 'أكّد كلمة المرور.', loginFailed: 'تعذّر تسجيل الدخول. تحقّق من البريد الإلكتروني وكلمة المرور.',
+    unsupportedRole: 'نوع هذا الحساب غير مدعوم في مساحات العمل المتاحة.',
+    accountCreateFailed: 'تعذّر إنشاء الحساب.', serviceConnectionFailed: 'تعذّر الاتصال بالخدمة.',
+    accountCreated: 'تم إنشاء الحساب. سجّل الدخول للمتابعة.',
+    switchToArabic: 'التبديل إلى العربية', switchToEnglish: 'التبديل إلى الإنجليزية',
+    switchToLightMode: 'التبديل إلى الوضع الفاتح', switchToDarkMode: 'التبديل إلى الوضع الداكن',
+    showPassword: 'إظهار كلمة المرور', hidePassword: 'إخفاء كلمة المرور', togglePasswordVisibility: 'تبديل إظهار كلمة المرور',
     signIn: 'تسجيل الدخول', createAccount: 'إنشاء حساب', email: 'البريد الإلكتروني',
     password: 'كلمة المرور', confirmPassword: 'تأكيد كلمة المرور',
     fullName: 'الاسم الكامل', phone: 'رقم الهاتف', address: 'العنوان',
     noAccount: 'ليس لديك حساب؟', hasAccount: 'لديك حساب بالفعل؟',
-    register: 'إنشاء حساب', login: 'دخول', loading: 'جارٍ التحميل…',
+    register: 'إنشاء حساب', login: 'تسجيل الدخول', loading: 'جارٍ التحميل…',
     dashboard: 'الرئيسية', bookService: 'حجز خدمة', visits: 'الزيارات', notifications: 'الإشعارات',
     rentACar: 'استئجار سيارة', sos: 'طوارئ', profile: 'الملف الشخصي',
     goodMorning: 'صباح الخير', welcomeBack: 'مرحباً بعودتك',
@@ -189,7 +227,9 @@ export const T = {
     driverLastLocation: 'آخر موقع أرسله السائق', driverWaitingGps: 'تم تعيين السائق. في انتظار الموقع؛ يجب على السائق فتح لوحة المهام والسماح بالوصول إلى الموقع.',
     driverTrackingPending: 'سيظهر تتبّع السائق هنا بعد قبول أحد السائقين لطلبك.',
     assignedTowDriver: 'سائق السطحة المعيّن', estimatedArrival: 'الوصول المتوقع', callDriver: 'اتصل',
-    cancelRequest: 'إلغاء الطلب', cancelling: 'جارٍ الإلغاء…', newEmergencyRequest: 'طلب طوارئ جديد', back: 'رجوع',
+    cancelRequest: 'إلغاء الطلب', cancelling: 'جارٍ الإلغاء…', sosCancelUnavailableAfterArrival: 'لا يمكنك إلغاء الطلب بعد وصول السائق.', newEmergencyRequest: 'طلب طوارئ جديد',
+    sosNewRequestForAnotherCar: 'طلب مساعدة لسيارة أخرى', sosCarHasOpenRequest: 'يوجد طلب طوارئ مفتوح',
+    sosNoOtherCarAvailable: 'يوجد طلب طوارئ مفتوح لكل سياراتك المسجلة.', back: 'رجوع',
     bookingConfirmed: 'تم تأكيد الحجز', bookingReference: 'رقم الحجز', bookAnother: 'احجز خدمة أخرى', viewVisits: 'عرض الزيارات',
     bookingTitle: 'حجز خدمة', loadingCarsBranches: 'جارٍ تحميل سياراتك والفروع…', addCarStart: 'أضف سيارة للبدء',
     bookingLinkedCar: 'يرتبط الحجز بإحدى سياراتك المسجلة.', goToProfile: 'الانتقال إلى الملف الشخصي', next: 'التالي',
@@ -210,6 +250,8 @@ export const T = {
     selected: 'مختار', done: 'تم', branchClosedDays: 'الفرع مغلق يومي الجمعة والسبت.', previousMonth: 'الشهر السابق', nextMonth: 'الشهر التالي', clearDate: 'مسح التاريخ',
     visitsHistoryDescription: 'سجل زيارات الصيانة. اختر زيارة لعرض خدماتها أو مراجعة التوصيات.', loadingVisits: 'جارٍ تحميل الزيارات…',
     noVisits: 'ليس لديك زيارات حتى الآن.', previous: 'السابق', nextPage: 'التالي', loadingVisitDetails: 'جارٍ تحميل تفاصيل الزيارة…',
+    cancelVisit: 'إلغاء الزيارة', cancellingVisit: 'جارٍ إلغاء الزيارة…', cancelVisitConfirm: 'هل تريد إلغاء هذه الزيارة؟ لا يمكن التراجع عن هذا الإجراء.',
+    visitCancelled: 'تم إلغاء الزيارة.', visitCancelUnavailable: 'لم يعد بالإمكان إلغاء هذه الزيارة لأن العمل بدأ أو تغيرت حالتها.', visitCancelFailed: 'تعذّر إلغاء الزيارة.',
     noServicesVisit: 'لم تُضف خدمات إلى هذه الزيارة بعد.', approvedServicesTotal: 'إجمالي الخدمات الموافق عليها', awaitDecision: 'بانتظار قرارك', accept: 'قبول', reject: 'رفض',
     visitNotifications: 'إشعارات الزيارات', notificationsDescription: 'تحديثات الحجز والفحص والخدمة واكتمالها.',
     sosNotifications: 'إشعارات الطوارئ', sosNotificationsDescription: 'تحديثات طلب الطوارئ وحالة السائق.',
@@ -243,6 +285,12 @@ export const T = {
     toggleAvailability: 'تغيير حالة التوفر', dispatchTab: 'الطلبات', historyTab: 'السجل', changePassword: 'تغيير كلمة المرور',
     loadingDispatch: 'جارٍ تحميل لوحة المهام…', updateDefaultPassword: 'حدّث كلمة المرور الافتراضية التي زوّدك بها المدير.',
     currentPassword: 'كلمة المرور الحالية', newPassword: 'كلمة المرور الجديدة', confirmNewPassword: 'تأكيد كلمة المرور الجديدة', updatePassword: 'تحديث كلمة المرور', updating: 'جارٍ التحديث…',
+    passwordMinLengthError: 'يجب ألا تقل كلمة المرور الجديدة عن ١٠ أحرف.', passwordsMustMatch: 'كلمة المرور الجديدة وتأكيدها غير متطابقين.', passwordChangedSuccessfully: 'تم تغيير كلمة المرور بنجاح.',
+    passwordRequirements: 'استخدم ١٠ أحرف على الأقل، مع حرف كبير وحرف صغير ورقم ورمز خاص مثل ! أو #.',
+    registrationPasswordRequirements: 'استخدم ٨ أحرف على الأقل، مع حرف كبير وحرف صغير ورقم ورمز خاص مثل ! أو #.',
+    passwordNeedsSpecial: 'أضف رمزاً خاصاً إلى كلمة المرور، مثل ! أو # أو @.', passwordNeedsNumber: 'أضف رقماً واحداً على الأقل إلى كلمة المرور.',
+    passwordNeedsUppercase: 'أضف حرفاً كبيراً واحداً على الأقل إلى كلمة المرور.', passwordNeedsLowercase: 'أضف حرفاً صغيراً واحداً على الأقل إلى كلمة المرور.',
+    passwordMinLengthRegistration: 'يجب ألا تقل كلمة المرور عن ٨ أحرف.',
     noDriverHistory: 'لا توجد طلبات طوارئ مكتملة أو ملغاة بعد.', activeJob: 'طلب جارٍ', call: 'اتصال', locationAutoShare: 'يُشارك موقعك تلقائياً أثناء تنفيذ هذا الطلب.',
     startDriving: 'بدء التوجه إلى العميل', markArrived: 'تأكيد الوصول إلى العميل', completeJob: 'إنهاء الطلب', cancelJob: 'إلغاء الطلب',
     gpsWithinRadius: 'يؤكد الموقع أنك على بُعد ١٠٠ متر من العميل.', gpsOutsideRadius: 'من العميل. أكّد الوصول عندما تصبح على بُعد ١٠٠ متر.', waitingGpsDistance: 'بانتظار الموقع للتحقق من المسافة إلى العميل.',
@@ -307,13 +355,18 @@ const STATUS_TRANSLATIONS_AR: Record<string, string> = {
   'in progress': T.ar.inProgress, completed: T.ar.completed, cancelled: T.ar.cancelled, canceled: T.ar.cancelled,
   active: 'نشط', available: 'متاح', unavailable: 'غير متاح', upcoming: 'قادم', pending: 'قيد الانتظار',
   confirmed: 'مؤكد', assigned: 'تم التعيين', ontheway: 'في الطريق', 'on the way': 'في الطريق', arrived: 'وصل',
+  arrivedtobranch: 'وصلت السيارة إلى الفرع', 'arrived to branch': 'وصلت السيارة إلى الفرع',
   maintenance: 'صيانة', rented: 'مؤجّر', returned: 'تم الإرجاع', overdue: 'متأخر',
   'out of stock': 'غير متوفر', 'in stock': 'متوفر', 'response submitted': 'تم إرسال الرد',
   normal: T.ar.normal, warning: T.ar.warning, critical: T.ar.critical,
 };
 
 export function translateStatus(status: string, lang: 'en' | 'ar') {
-  if (lang !== 'ar') return status.replace(/-/g, ' ');
+  if (lang !== 'ar') {
+    const compactKey = status.trim().toLowerCase().replace(/[^a-z]/g, '');
+    if (compactKey === 'arrivedtobranch') return 'Arrived to branch';
+    return status.replace(/-/g, ' ');
+  }
   const key = status.trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
   return STATUS_TRANSLATIONS_AR[key] ?? STATUS_TRANSLATIONS_AR[key.replace(/\s/g, '')] ?? status;
 }
@@ -353,6 +406,7 @@ export function translateNotificationMessage(message: string, lang: 'en' | 'ar')
   if (/^A driver has accepted your emergency request\.?$/i.test(value)) return 'وافق أحد السائقين على طلب الطوارئ.';
   if (/^Your driver is on the way to your location\.?$/i.test(value)) return 'السائق في طريقه إلى موقعك.';
   if (/^Your driver has arrived at your location\.?$/i.test(value)) return 'وصل السائق إلى موقعك.';
+  if (/^Your car has arrived at the branch\. The emergency will close after the service is completed\.?$/i.test(value)) return 'وصلت سيارتك إلى الفرع. سيُغلق طلب الطوارئ بعد اكتمال الخدمة.';
   if (/^Your emergency assistance is complete\.?$/i.test(value)) return 'اكتملت المساعدة الطارئة.';
   if (/^Your emergency request was cancelled\.?$/i.test(value)) return 'تم إلغاء طلب الطوارئ.';
   const emergencyStatus = value.match(/^Your emergency request is now\s+(.+)\.$/i);

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
 import type { Lang, PaletteId } from '../types';
 
 export interface PaletteOption {
@@ -56,7 +56,7 @@ export const PALETTES: PaletteOption[] = [
 const PALETTE_STORAGE_KEY = 'csms-palette';
 const THEME_STORAGE_KEY = 'csms-theme';
 const VALID_PALETTES = new Set<PaletteId>(PALETTES.map(p => p.id));
-const LANGUAGE_TRANSITION_MS = 980;
+const LANGUAGE_TRANSITION_MS = 2140;
 
 function readStoredPalette(): PaletteId {
   try {
@@ -137,12 +137,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     setDark(value => !value);
   };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
     try { localStorage.setItem(THEME_STORAGE_KEY, dark ? 'dark' : 'light'); } catch { /* ignore */ }
   }, [dark]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.dataset.palette = palette;
     try { localStorage.setItem(PALETTE_STORAGE_KEY, palette); } catch { /* ignore */ }
   }, [palette]);

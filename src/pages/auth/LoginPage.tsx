@@ -8,6 +8,8 @@ import { useTheme } from '../../context/ThemeContext';
 import { useT } from '../../i18n/useT';
 import { Icon } from '../../components/ui/Icon';
 import { PalettePicker } from '../../components/layout/PalettePicker';
+import { closeUtilityOverlays } from '../../utils/closeUtilityOverlays';
+import { formatApiError } from '../../utils/adminApi';
 
 const supportedRoles: Role[] = ['customer', 'employee', 'admin', 'driver'];
 const roleClaimNames = [
@@ -34,7 +36,7 @@ function getRoleFromToken(token: string): Role | null {
 
 export default function LoginPage() {
   const t = useT();
-  const { dark, toggleDark } = useTheme();
+  const { dark, toggleDark, lang, toggleLang } = useTheme();
   // After login() the <PublicOnlyRoute> guard redirects to the role's home page.
   const { login: onLogin } = useAuth();
 
@@ -75,11 +77,20 @@ export default function LoginPage() {
 
   const validateLogin = () => {
     const e: Record<string, string> = {};
-    if (!email)    e.email = 'Email is required';
-    else if (!/\S+@\S+\.\S+/.test(email)) e.email = 'Invalid email address';
-    if (!password) e.password = 'Password is required';
-    else if (password.length < 6) e.password = 'Min 6 characters';
+    if (!email)    e.email = t.emailRequired;
+    else if (!/\S+@\S+\.\S+/.test(email)) e.email = t.invalidEmail;
+    if (!password) e.password = t.passwordRequired;
+    else if (password.length < 6) e.password = t.loginPasswordMinLength;
     return e;
+  };
+
+  const validateRegistrationPassword = (value: string) => {
+    if (value.length < 8) return t.passwordMinLengthRegistration;
+    if (!/[A-Z]/.test(value)) return t.passwordNeedsUppercase;
+    if (!/[a-z]/.test(value)) return t.passwordNeedsLowercase;
+    if (!/\d/.test(value)) return t.passwordNeedsNumber;
+    if (!/[^A-Za-z0-9]/.test(value)) return t.passwordNeedsSpecial;
+    return '';
   };
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -95,13 +106,14 @@ export default function LoginPage() {
       });
       const result = await response.json().catch(() => null);
       const token = result?.token ?? result?.Token;
-      if (!response.ok || !token) throw new Error(result?.error ?? result?.Error ?? 'Unable to sign in. Check your email and password.');
+      if (!response.ok) throw new Error(formatApiError(result, response.status, t.loginFailed));
+      if (!token) throw new Error(result?.error ?? result?.Error ?? t.loginFailed);
       const role = getRoleFromToken(token);
-      if (!role) throw new Error('This account role is not supported by the available workspaces.');
+      if (!role) throw new Error(t.unsupportedRole);
       setAnim('exit');
       setTimeout(() => onLogin(role, token), 650);
     } catch (error) {
-      setToast({ msg: error instanceof Error ? error.message : 'Unable to connect to the service.', type: 'error' });
+      setToast({ msg: error instanceof Error ? error.message : t.serviceConnectionFailed, type: 'error' });
       setLoading(false);
     }
   };
@@ -109,13 +121,18 @@ export default function LoginPage() {
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     const errs: Record<string, string> = {};
-    if (!rName)  errs.rName  = 'Name is required';
-    if (!rEmail) errs.rEmail = 'Email is required';
-    if (!rPhone) errs.rPhone = 'Phone is required';
-    if (!rAddress) errs.rAddress = 'Address is required';
-    if (!rPass)  errs.rPass  = 'Password is required';
-    else if (rPass.length < 8) errs.rPass = 'Password must be at least 8 characters';
-    if (rPass !== rPassC) errs.rPassC = 'Passwords do not match';
+    if (!rName)  errs.rName  = t.nameRequired;
+    if (!rEmail) errs.rEmail = t.emailRequired;
+    else if (!/^\S+@\S+\.\S+$/.test(rEmail)) errs.rEmail = t.invalidEmail;
+    if (!rPhone) errs.rPhone = t.phoneRequired;
+    if (!rAddress) errs.rAddress = t.addressRequired;
+    if (!rPass) errs.rPass = t.passwordRequired;
+    else {
+      const passwordError = validateRegistrationPassword(rPass);
+      if (passwordError) errs.rPass = passwordError;
+    }
+    if (!rPassC) errs.rPassC = t.confirmPasswordRequired;
+    else if (rPass !== rPassC) errs.rPassC = t.passwordsMustMatch;
     if (Object.keys(errs).length) { setErrors(errs); return; }
     setLoading(true);
     try {
@@ -127,13 +144,12 @@ export default function LoginPage() {
       });
       const result = await response.json().catch(() => null);
       if (!response.ok) {
-        const errors = result?.errors ?? result?.Errors;
-        throw new Error(Array.isArray(errors) ? errors.join(' ') : result?.message ?? 'Unable to create the account.');
+        throw new Error(formatApiError(result, response.status, t.accountCreateFailed));
       }
-      setToast({ msg: 'Account created. Please sign in.', type: 'success' });
+      setToast({ msg: t.accountCreated, type: 'success' });
       switchMode('login');
     } catch (error) {
-      setToast({ msg: error instanceof Error ? error.message : 'Unable to connect to the service.', type: 'error' });
+      setToast({ msg: error instanceof Error ? error.message : t.serviceConnectionFailed, type: 'error' });
     } finally {
       setLoading(false);
     }
@@ -154,15 +170,15 @@ export default function LoginPage() {
             </div>
             <span className="text-white font-bold text-xl tracking-tight">{t.appName}</span>
           </div>
-          <div className="auth-kicker">CSMS · DRIVE WITH CONFIDENCE</div>
+          <div className="auth-kicker">{t.authKicker}</div>
           <h1 className="text-white font-bold leading-tight mb-4 auth-headline" style={{ fontSize: '40px' }}>
             {t.tagline}
           </h1>
           <p className="auth-showroom-copy text-base leading-relaxed">
-            Book maintenance, rent a car, or request emergency help — all in one place.
+            {t.authShowroomDescription}
           </p>
           <div className="flex gap-8 mt-10">
-            {[['3', 'Branches'], ['48', 'Fleet Cars'], ['24/7', 'Support']].map(([n, l]) => (
+            {([['3', t.authBranches], ['48', t.authFleetCars], ['24/7', t.authSupport]] as const).map(([n, l]) => (
               <div key={l}>
                 <div className="text-white font-bold text-2xl">{n}</div>
                 <div className="auth-showroom-stat text-sm">{l}</div>
@@ -186,10 +202,19 @@ export default function LoginPage() {
             <PalettePicker />
             <button
               type="button"
+              onClick={() => { closeUtilityOverlays(); toggleLang(); }}
+              className="btn btn-ghost btn-sm font-mono text-xs"
+              aria-label={lang === 'en' ? t.switchToArabic : t.switchToEnglish}
+              title={lang === 'en' ? t.switchToArabic : t.switchToEnglish}
+            >
+              {lang === 'en' ? 'العربية' : 'EN'}
+            </button>
+            <button
+              type="button"
               onClick={toggleDark}
               className="btn btn-ghost btn-sm"
-              aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
-              title={dark ? 'Light mode' : 'Dark mode'}
+              aria-label={dark ? t.switchToLightMode : t.switchToDarkMode}
+              title={dark ? t.switchToLightMode : t.switchToDarkMode}
             >
               <Icon name={dark ? 'sun' : 'moon'} size={17} />
             </button>
@@ -199,13 +224,13 @@ export default function LoginPage() {
         {/* Form */}
         <div className="auth-form-scroll flex-1 flex items-center justify-center p-6 pb-28 lg:pb-6">
           <div className={`auth-form-card auth-form-card--${mode} ${hasSwitchedMode ? '' : 'is-initial'} ${formSwitching ? `is-switching is-switching-${animState}` : ''} w-full max-w-sm`}>
-            <div className="auth-form-topline"><span className="auth-status-dot" /> SECURE ACCOUNT PORTAL</div>
+            <div className="auth-form-topline"><span className="auth-status-dot" /> {t.authPortal}</div>
             {/* Form content */}
             <div className="form-panel">
               {mode === 'login' ? (
                 <>
                   <h2 className="font-bold text-2xl mb-1" style={{ color: 'var(--text)' }}>{t.signIn}</h2>
-                  <p className="text-sm mb-6" style={{ color: 'var(--text-3)' }}>Enter your credentials to sign in</p>
+                  <p className="text-sm mb-6" style={{ color: 'var(--text-3)' }}>{t.authSignInHelp}</p>
                   <form onSubmit={handleLogin} noValidate className="space-y-4">
                     <Field label={t.email} error={errors.email}>
                       <input type="email" value={email} onChange={e => { setEmail(e.target.value); setErrors(p => ({ ...p, email: '' })); }}
@@ -220,7 +245,7 @@ export default function LoginPage() {
                           autoComplete="current-password" aria-required="true" />
                         <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => setShowPw(v => !v)}
                           className="auth-password-toggle absolute inset-y-0 right-3 flex items-center" style={{ color: 'var(--text-4)' }}
-                          aria-label={showPw ? 'Hide password' : 'Show password'}>
+                          aria-label={showPw ? t.hidePassword : t.showPassword}>
                           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
                             {showPw ? <><path d="M3 3l18 18"/><path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"/><path d="M9.9 5.2A10.8 10.8 0 0 1 12 5c5 0 8.5 4.5 9 7-.2 1-1 2-2 3"/><path d="M6.2 6.2C3.8 7.6 2.3 10 2 12c.5 2.5 4 7 10 7 1 0 2-.2 2.8-.5"/></> : <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></>}
                           </svg>
@@ -247,41 +272,42 @@ export default function LoginPage() {
               ) : (
                 <>
                   <h2 className="font-bold text-2xl mb-1" style={{ color: 'var(--text)' }}>{t.createAccount}</h2>
-                  <p className="text-sm mb-5" style={{ color: 'var(--text-3)' }}>Join CSMS today</p>
+                  <p className="text-sm mb-5" style={{ color: 'var(--text-3)' }}>{t.authRegisterHelp}</p>
                   <form onSubmit={handleRegister} noValidate className="space-y-3">
                     <Field label={t.fullName} error={errors.rName}>
-                      <input type="text" value={rName} onChange={e => setRName(e.target.value)}
-                        className={`inp ${errors.rName ? 'error' : ''}`} placeholder="Ahmed Hassan"
+                      <input type="text" value={rName} onChange={e => { setRName(e.target.value); setErrors(current => ({ ...current, rName: '' })); }}
+                        className={`inp ${errors.rName ? 'error' : ''}`} placeholder={lang === 'ar' ? 'أحمد حسن' : 'Ahmed Hassan'}
                         autoComplete="name" aria-required="true" />
                     </Field>
                     <Field label={t.email} error={errors.rEmail}>
-                      <input type="email" value={rEmail} onChange={e => setREmail(e.target.value)}
+                      <input type="email" value={rEmail} onChange={e => { setREmail(e.target.value); setErrors(current => ({ ...current, rEmail: '' })); }}
                         className={`inp ${errors.rEmail ? 'error' : ''}`} placeholder="you@example.com"
                         autoComplete="email" />
                     </Field>
                     <Field label={t.phone} error={errors.rPhone}>
-                      <input type="tel" value={rPhone} onChange={e => setRPhone(e.target.value)}
+                      <input type="tel" value={rPhone} onChange={e => { setRPhone(e.target.value); setErrors(current => ({ ...current, rPhone: '' })); }}
                         className={`inp ${errors.rPhone ? 'error' : ''}`} placeholder="+20 100 000 0000" />
                     </Field>
                     <Field label={t.address} error={errors.rAddress}>
-                      <input type="text" value={rAddress} onChange={e => setRAddress(e.target.value)}
-                        className={`inp ${errors.rAddress ? 'error' : ''}`} placeholder="Street, city"
+                      <input type="text" value={rAddress} onChange={e => { setRAddress(e.target.value); setErrors(current => ({ ...current, rAddress: '' })); }}
+                        className={`inp ${errors.rAddress ? 'error' : ''}`} placeholder={lang === 'ar' ? 'الشارع، المدينة' : 'Street, city'}
                         autoComplete="street-address" />
                     </Field>
                     <div className="grid grid-cols-2 gap-3">
                       <Field label={t.password} error={errors.rPass}>
                         <div className="inp-wrap">
-                          <input type={showRPw ? 'text' : 'password'} value={rPass} onChange={e => setRPass(e.target.value)}
+                          <input type={showRPw ? 'text' : 'password'} value={rPass} onChange={e => { setRPass(e.target.value); setErrors(current => ({ ...current, rPass: '' })); }}
                             className={`inp ${errors.rPass ? 'error' : ''}`} placeholder="••••••••" />
                           <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => setShowRPw(v => !v)}
                             className="auth-password-toggle absolute inset-y-0 right-3 flex items-center" style={{ color: 'var(--text-4)' }}
-                            aria-label="Toggle password visibility"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+                            aria-label={t.togglePasswordVisibility}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
                         </div>
                       </Field>
                       <Field label={t.confirmPassword} error={errors.rPassC}>
-                        <input type="password" value={rPassC} onChange={e => setRPassC(e.target.value)}
+                        <input type="password" value={rPassC} onChange={e => { setRPassC(e.target.value); setErrors(current => ({ ...current, rPassC: '' })); }}
                           className={`inp ${errors.rPassC ? 'error' : ''}`} placeholder="••••••••" />
                       </Field>
+                      <p className="col-span-2 text-xs leading-relaxed" style={{ color: 'var(--text-3)' }}>{t.registrationPasswordRequirements}</p>
                     </div>
                     <button type="submit" disabled={loading}
                       className="btn btn-primary btn-lg w-full mt-1" style={{ borderRadius: 'var(--r-md)' }}>

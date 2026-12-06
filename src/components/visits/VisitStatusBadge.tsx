@@ -11,7 +11,7 @@ const VISIT_STATUS_META: Record<string, { label: string; color: string; bg: stri
   rejected: { label: 'Rejected', color: '#DC2626', bg: 'rgba(220,38,38,0.1)' },
   inprogress: { label: 'In progress', color: '#D97706', bg: 'rgba(217,119,6,0.1)' },
   completed: { label: 'Completed', color: '#16A34A', bg: 'rgba(22,163,74,0.1)' },
-  cancelled: { label: 'Cancelled', color: '#6B7280', bg: 'rgba(107,114,128,0.1)' },
+  cancelled: { label: 'Cancelled', color: 'var(--sos)', bg: 'var(--sos-light)' },
   'pending-fix': { label: 'Approved', color: '#16A34A', bg: 'rgba(22,163,74,0.1)' },
   'diagnosis-pending': { label: 'Under diagnosis', color: '#D97706', bg: 'rgba(217,119,6,0.1)' },
   'pending-customer-confirmation': { label: 'Awaiting customer', color: '#7C3AED', bg: 'rgba(124,58,237,0.1)' },

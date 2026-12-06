@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Field } from '../../components/ui/Field';
 import { RouteMap } from '../../components/maps/RouteMap';
@@ -8,7 +8,7 @@ import { useT } from '../../i18n/useT';
 import { translateBranchName } from '../../i18n/translations';
 import { adminApi, unwrapList } from '../../utils/adminApi';
 
-type Coordinates = { latitude: number; longitude: number };
+type Coordinates = { latitude: number; longitude: number; accuracy?: number };
 type CustomerCar = { licencesPlate?: string; licencePlate?: string; carCompany?: string; model?: string };
 
 type EmergencyDetail = {
@@ -26,6 +26,7 @@ type EmergencyDetail = {
   branch?: { branchId: number; branchName: string; latitude?: number | null; longitude?: number | null } | null;
   driverLocation?: { latitude: number; longitude: number } | null;
   etaMinutes?: number | null;
+  driverLocationUpdatedAt?: string | null;
 };
 
 const API_PROBLEM_TYPES: Record<string, string> = {
@@ -37,10 +38,57 @@ const API_PROBLEM_TYPES: Record<string, string> = {
   towing: 'Other',
 };
 
-const ACTIVE_STATUSES = ['requested', 'assigned', 'confirmed', 'ontheway', 'arrived', 'tobranch'];
+const ACTIVE_STATUSES = ['requested', 'assigned', 'confirmed', 'ontheway', 'arrived', 'tobranch', 'arrivedtobranch'];
+const TRACKING_STATUSES = ['assigned', 'confirmed', 'ontheway', 'arrived'];
+const ACTIVE_EMERGENCY_STORAGE_KEY = 'csms.activeEmergencyRequestId';
+const MAX_ACCEPTED_GPS_ACCURACY_METERS = 50;
+const CACHED_DRIVER_LOCATION_MAX_AGE_MS = 5 * 60 * 1000;
+
+function restoreDriverLocation(request: EmergencyDetail): EmergencyDetail {
+  if (!TRACKING_STATUSES.includes(normalizeStatus(request.status))) return request;
+
+  const cacheKey = `csms.emergency.${request.emergencyRequestId}.driverLocation`;
+  if (request.driverLocation) {
+    const updatedAt = request.updatedAt ?? new Date().toISOString();
+    try {
+      localStorage.setItem(cacheKey, JSON.stringify({ location: request.driverLocation, updatedAt }));
+    } catch {
+      // Keep the live map usable if browser storage is unavailable.
+    }
+    return { ...request, driverLocationUpdatedAt: updatedAt };
+  }
+
+  try {
+    const cached = JSON.parse(localStorage.getItem(cacheKey) ?? 'null') as {
+      location?: { latitude?: number; longitude?: number };
+      updatedAt?: string;
+    } | null;
+    const age = cached?.updatedAt ? Date.now() - Date.parse(cached.updatedAt) : Number.POSITIVE_INFINITY;
+    if (
+      cached?.location && Number.isFinite(cached.location.latitude) && Number.isFinite(cached.location.longitude) &&
+      age >= 0 && age <= CACHED_DRIVER_LOCATION_MAX_AGE_MS
+    ) {
+      return {
+        ...request,
+        driverLocation: {
+          latitude: cached.location.latitude!,
+          longitude: cached.location.longitude!,
+        },
+        driverLocationUpdatedAt: cached.updatedAt,
+      };
+    }
+  } catch {
+    // Ignore invalid or unavailable cached coordinates.
+  }
+  return request;
+}
 
 function normalizeStatus(status?: string): string {
   return (status ?? 'requested').replace(/[^a-z]/gi, '').toLowerCase();
+}
+
+function normalizePlate(plate?: string): string {
+  return (plate ?? '').trim().replace(/\s+/g, '').toUpperCase();
 }
 
 export default function SOSPage() {
@@ -51,6 +99,8 @@ export default function SOSPage() {
   const [step, setStep] = useState<'pick' | 'location' | 'tracking'>('pick');
   const [problem, setProblem] = useState<typeof SOS_PROBLEM_TYPES[0] | null>(null);
   const [cars, setCars] = useState<CustomerCar[]>([]);
+  const [carsLoaded, setCarsLoaded] = useState(false);
+  const [openEmergencyCarPlates, setOpenEmergencyCarPlates] = useState<Set<string>>(() => new Set());
   const [carPlate, setCarPlate] = useState('');
   const [description, setDescription] = useState('');
   const [coordinates, setCoordinates] = useState<Coordinates | null>(null);
@@ -60,44 +110,102 @@ export default function SOSPage() {
   const [sending, setSending] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [activeRequest, setActiveRequest] = useState<EmergencyDetail | null>(null);
+  const locationWatchRef = useRef<number | null>(null);
+  const locationTimeoutRef = useRef<number | null>(null);
+  const locationGenerationRef = useRef(0);
+
+  const syncOpenEmergencyCar = useCallback((request: EmergencyDetail) => {
+    const plate = normalizePlate(request.carLicencePlate);
+    if (!plate) return;
+    setOpenEmergencyCarPlates(current => {
+      const next = new Set(current);
+      if (ACTIVE_STATUSES.includes(normalizeStatus(request.status))) next.add(plate);
+      else next.delete(plate);
+      return next;
+    });
+  }, []);
+
+  const stopLocationWatch = useCallback(() => {
+    locationGenerationRef.current += 1;
+    if (locationWatchRef.current !== null) {
+      navigator.geolocation?.clearWatch(locationWatchRef.current);
+      locationWatchRef.current = null;
+    }
+    if (locationTimeoutRef.current !== null) {
+      window.clearTimeout(locationTimeoutRef.current);
+      locationTimeoutRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => stopLocationWatch(), [stopLocationWatch]);
 
   const loadCarsAndActiveRequest = useCallback(async () => {
-    try {
-      const [carsResult, requestsResult] = await Promise.all([
-        adminApi('/cars?page=1&pageSize=50').catch(() => []),
-        adminApi('/emergency-requests?page=1&pageSize=10').catch(() => []),
-      ]);
+    // Restore the SOS map independently from the slower car list request.
+    void adminApi('/cars?page=1&pageSize=50').then(carsResult => {
       const carList = unwrapList<CustomerCar>(carsResult);
       setCars(carList);
+      setCarsLoaded(true);
       if (carList.length > 0) {
         const firstPlate = carList[0].licencesPlate ?? carList[0].licencePlate ?? '';
         setCarPlate(current => current || firstPlate);
       }
+    }).catch(() => setCarsLoaded(true));
 
-      const requests = unwrapList<EmergencyDetail>(requestsResult);
-      if (requestedEmergencyId) {
+    const activeRequestsPromise = adminApi('/emergency-requests?page=1&pageSize=100')
+      .then(result => unwrapList<EmergencyDetail>(result))
+      .catch(() => [] as EmergencyDetail[]);
+    void activeRequestsPromise.then(requests => {
+      setOpenEmergencyCarPlates(new Set(
+        requests
+          .filter(request => ACTIVE_STATUSES.includes(normalizeStatus(request.status)))
+          .map(request => normalizePlate(request.carLicencePlate))
+          .filter(Boolean),
+      ));
+    });
+
+    try {
+      const savedRequestId = Number(sessionStorage.getItem(ACTIVE_EMERGENCY_STORAGE_KEY)) || null;
+      const requestIdToRestore = requestedEmergencyId ?? savedRequestId;
+      if (requestIdToRestore) {
         try {
-          const requested = await adminApi<EmergencyDetail>(`/emergency-requests/${requestedEmergencyId}`);
+          const requested = await adminApi<EmergencyDetail>(`/emergency-requests/${requestIdToRestore}`);
           if (requested?.emergencyRequestId) {
-            setActiveRequest(requested);
+            syncOpenEmergencyCar(requested);
+            setActiveRequest(restoreDriverLocation(requested));
             setCoordinates({ latitude: requested.latitude, longitude: requested.longitude });
+            sessionStorage.setItem(ACTIVE_EMERGENCY_STORAGE_KEY, String(requested.emergencyRequestId));
             setStep('tracking');
             return;
           }
         } catch {
-          // Fall back to the current active request if the selected history item is unavailable.
+          // Fall back to the latest active request if the saved request is unavailable.
+          if (!requestedEmergencyId && savedRequestId) {
+            sessionStorage.removeItem(ACTIVE_EMERGENCY_STORAGE_KEY);
+          }
         }
       }
+
+      const requests = await activeRequestsPromise;
       const ongoing = requests.find(r => ACTIVE_STATUSES.includes(normalizeStatus(r.status)));
       if (ongoing) {
-        setActiveRequest(ongoing);
-        setCoordinates({ latitude: ongoing.latitude, longitude: ongoing.longitude });
+        let restored = ongoing;
+        try {
+          // Use the detail endpoint to restore the persisted customer pin and
+          // latest driver GPS, rather than a possibly older list snapshot.
+          restored = await adminApi<EmergencyDetail>(`/emergency-requests/${ongoing.emergencyRequestId}`);
+        } catch {
+          // The list response still contains the saved customer coordinates.
+        }
+        syncOpenEmergencyCar(restored);
+        setActiveRequest(restoreDriverLocation(restored));
+        setCoordinates({ latitude: restored.latitude, longitude: restored.longitude });
+        sessionStorage.setItem(ACTIVE_EMERGENCY_STORAGE_KEY, String(restored.emergencyRequestId));
         setStep('tracking');
       }
     } catch {
-      // Ignore initial load errors; user can still submit manually
+      // Keep the current screen usable if the request service is temporarily unavailable.
     }
-  }, [requestedEmergencyId]);
+  }, [requestedEmergencyId, syncOpenEmergencyCar]);
 
   useEffect(() => {
     void loadCarsAndActiveRequest();
@@ -105,18 +213,22 @@ export default function SOSPage() {
 
   // Listen to real-time SignalR updates + fallback polling while tracking
   useEffect(() => {
-    if (step !== 'tracking' || !activeRequest) return;
+    if (!activeRequest) return;
 
     const onUpdated = (event: Event) => {
       const payload = (event as CustomEvent<EmergencyDetail>).detail;
       if (!payload || payload.emergencyRequestId !== activeRequest.emergencyRequestId) return;
-      setActiveRequest(payload);
+      syncOpenEmergencyCar(payload);
+      setActiveRequest(restoreDriverLocation(payload));
     };
 
     const refresh = async () => {
       try {
         const latest = await adminApi<EmergencyDetail>(`/emergency-requests/${activeRequest.emergencyRequestId}`);
-        if (latest?.emergencyRequestId) setActiveRequest(latest);
+        if (latest?.emergencyRequestId) {
+          syncOpenEmergencyCar(latest);
+          setActiveRequest(restoreDriverLocation(latest));
+        }
       } catch {
         // Keep current view on transient failure
       }
@@ -133,9 +245,10 @@ export default function SOSPage() {
       window.removeEventListener('csms:emergency-updated', onUpdated);
       window.clearInterval(timer);
     };
-  }, [step, activeRequest?.emergencyRequestId, activeRequest?.status]);
+  }, [activeRequest?.emergencyRequestId, activeRequest?.status, syncOpenEmergencyCar]);
 
-  const getLocation = () => {
+  const getLocation = useCallback(() => {
+    stopLocationWatch();
     setLocationError('');
     setLocationState('loading');
     if (!navigator.geolocation) {
@@ -143,39 +256,98 @@ export default function SOSPage() {
       setLocationError('Location is not supported by this browser. Tap on the map to set your location.');
       return;
     }
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        if (coords.accuracy > 250) {
-          setLocationState('error');
-          setLocationError(`GPS accuracy is about ±${Math.round(coords.accuracy)} m. Wait for a better fix or tap your exact location on the map.`);
-          return;
-        }
-        setCoordinates({ latitude: coords.latitude, longitude: coords.longitude });
+    let bestFix: { latitude: number; longitude: number; accuracy: number } | null = null;
+    const generation = locationGenerationRef.current;
+    const considerFix = (coords: GeolocationCoordinates) => {
+      if (generation !== locationGenerationRef.current) return;
+      if (!bestFix || coords.accuracy < bestFix.accuracy) {
+        bestFix = { latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy };
+        // Put the current estimate on the map immediately; the high-accuracy
+        // watcher below can refine it without leaving the map blank.
+        setCoordinates({ latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy });
+      }
+      setLocationState('ready');
+      setRequestError('');
+      setLocationError(coords.accuracy <= MAX_ACCEPTED_GPS_ACCURACY_METERS
+        ? ''
+        : lang === 'ar'
+          ? `موقع تقريبي بدقة ±${Math.round(bestFix.accuracy)} م. حرّك العلامة إلى موقعك الدقيق إذا لزم الأمر.`
+          : `Using browser location with ±${Math.round(bestFix.accuracy)} m accuracy. Adjust the pin if needed.`);
+      if (coords.accuracy <= MAX_ACCEPTED_GPS_ACCURACY_METERS) stopLocationWatch();
+    };
+    const finishWithBestFix = () => {
+      if (generation !== locationGenerationRef.current) return;
+      if (bestFix) {
+        setCoordinates({ latitude: bestFix.latitude, longitude: bestFix.longitude, accuracy: bestFix.accuracy });
         setLocationState('ready');
-        setLocationError('');
+        setLocationError(lang === 'ar'
+          ? `موقع تقريبي بدقة ±${Math.round(bestFix.accuracy)} م. حرّك العلامة إلى موقعك الدقيق إذا لزم الأمر.`
+          : `Using browser location with ±${Math.round(bestFix.accuracy)} m accuracy. Adjust the pin if needed.`);
+      } else {
+        setLocationState('error');
+        setLocationError('Could not get a GPS fix. Check device location services or tap your exact location on the map.');
+      }
+      stopLocationWatch();
+    };
+
+    const watchId = navigator.geolocation.watchPosition(
+      ({ coords }) => {
+        considerFix(coords);
       },
       error => {
+        if (generation !== locationGenerationRef.current) return;
+        if (bestFix) {
+          finishWithBestFix();
+          return;
+        }
         setLocationState('error');
         setLocationError(
           error.code === error.PERMISSION_DENIED
-            ? 'Location permission was denied. Allow access or tap on the map to pick your location.'
+            ? 'Location permission was denied. Allow access or tap the map to choose your location.'
             : error.code === error.TIMEOUT
-              ? 'Location lookup timed out. Try again or tap on the map.'
-              : 'Could not get GPS location. Tap on the map to set your pin.',
+              ? 'GPS lookup timed out. Try again or tap your location on the map.'
+              : 'Could not get a GPS fix. Check device location services or tap the map.',
         );
+        // Keep this generation alive: the lower-accuracy one-shot request below
+        // can still succeed on desktop even when the high-accuracy watch fails.
       },
       { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
     );
-  };
+    locationWatchRef.current = watchId;
+    locationTimeoutRef.current = window.setTimeout(finishWithBestFix, 30000);
+
+    // Browsers often have a recent network/cached position before the GPS chip
+    // produces a high-accuracy fix. Use it to place the pin quickly while the
+    // live watcher continues looking for a more precise reading.
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => considerFix(coords),
+      () => undefined,
+      { enableHighAccuracy: false, timeout: 2500, maximumAge: 60000 },
+    );
+  }, [lang, stopLocationWatch]);
+
+  useEffect(() => {
+    if (step === 'location') {
+      getLocation();
+    } else {
+      stopLocationWatch();
+    }
+  }, [step, getLocation, stopLocationWatch]);
 
   const sendHelpRequest = async () => {
     setRequestError('');
-    if (!coordinates) {
-      setRequestError('Get your current location or tap on the map before sending the request.');
+    if (!coordinates || locationState !== 'ready') {
+      setRequestError(lang === 'ar'
+        ? 'حدّد موقعك عبر GPS أو اضغط على موقعك في الخريطة قبل إرسال الطلب.'
+        : 'Get your location or choose your position on the map before sending the request.');
       return;
     }
     if (!carPlate.trim()) {
       setRequestError('Select or enter the car license plate that needs assistance.');
+      return;
+    }
+    if (openEmergencyCarPlates.has(normalizePlate(carPlate))) {
+      setRequestError(t.sosCarHasOpenRequest);
       return;
     }
     setSending(true);
@@ -191,7 +363,9 @@ export default function SOSPage() {
         }),
       });
       window.dispatchEvent(new Event('csms:emergency-requests-changed'));
+      syncOpenEmergencyCar(created);
       setActiveRequest(created);
+      sessionStorage.setItem(ACTIVE_EMERGENCY_STORAGE_KEY, String(created.emergencyRequestId));
       setStep('tracking');
     } catch (error) {
       setRequestError(error instanceof Error ? error.message : 'Could not send the help request.');
@@ -210,10 +384,12 @@ export default function SOSPage() {
         method: 'POST',
         body: JSON.stringify({ reason: 'Cancelled by customer' }),
       });
+      syncOpenEmergencyCar(updated);
       setActiveRequest(updated);
       window.dispatchEvent(new Event('csms:emergency-requests-changed'));
     } catch (error) {
-      setRequestError(error instanceof Error ? error.message : 'Could not cancel this request.');
+      const message = error instanceof Error ? error.message : 'Could not cancel this request.';
+      setRequestError(/cannot cancel.*after.*arriv/i.test(message) ? t.sosCancelUnavailableAfterArrival : message);
     } finally {
       setCancelling(false);
     }
@@ -224,6 +400,7 @@ export default function SOSPage() {
     { id: 'assigned', label: t.sosDriverAccepted, detail: lang === 'ar' ? 'وافق سائق السطحة على طلبك' : 'A tow truck driver has accepted your request' },
     { id: 'ontheway', label: t.sosOnTheWay, detail: lang === 'ar' ? 'السطحة في طريقها إلى موقعك' : 'Tow truck is heading to your location' },
     { id: 'arrived', label: t.sosArrived, detail: lang === 'ar' ? 'وصل السائق إلى موقعك' : 'Driver has reached your location' },
+    { id: 'arrivedtobranch', label: lang === 'ar' ? 'وصلت السيارة إلى الفرع' : 'Car delivered to branch', detail: lang === 'ar' ? 'اكتملت مهمة السحب. ستُغلق حالة الطوارئ بعد انتهاء خدمة السيارة.' : 'Tow job is complete. The emergency will close when the car service is finished.' },
     { id: 'completed', label: t.completed, detail: lang === 'ar' ? 'انتهت المساعدة الطارئة' : 'Emergency assistance finished' },
   ];
 
@@ -231,9 +408,34 @@ export default function SOSPage() {
     const statusKey = normalizeStatus(activeRequest.status);
     const isCancelled = statusKey === 'cancelled';
     const isCompleted = statusKey === 'completed';
-    const lastUpdatedAt = activeRequest.updatedAt ? Date.parse(activeRequest.updatedAt) : 0;
+    const isOpenRequest = !isCompleted && !isCancelled;
+    const driverHasArrived = ['arrived', 'tobranch', 'arrivedtobranch'].includes(statusKey);
+    const customerCanCancel = isOpenRequest && !driverHasArrived;
+    const lastUpdatedAt = activeRequest.driverLocationUpdatedAt || activeRequest.updatedAt
+      ? Date.parse(activeRequest.driverLocationUpdatedAt || activeRequest.updatedAt || '')
+      : 0;
     const driverLocationIsFresh = Boolean(activeRequest.driverLocation && lastUpdatedAt && Date.now() - lastUpdatedAt <= 30000);
     const currentIdx = statusSteps.findIndex(s => s.id === (statusKey === 'confirmed' ? 'assigned' : statusKey));
+    const hasAnotherAvailableCar = cars.some(car => {
+      const plate = car.licencesPlate ?? car.licencePlate ?? '';
+      return Boolean(plate) && !openEmergencyCarPlates.has(normalizePlate(plate));
+    });
+    const canStartAnotherRequest = !carsLoaded || cars.length === 0 || hasAnotherAvailableCar;
+    const startNewRequest = () => {
+      if (isCompleted || isCancelled) {
+        setActiveRequest(null);
+        sessionStorage.removeItem(ACTIVE_EMERGENCY_STORAGE_KEY);
+      }
+      const availableCar = cars.find(car => {
+        const plate = car.licencesPlate ?? car.licencePlate ?? '';
+        return Boolean(plate) && !openEmergencyCarPlates.has(normalizePlate(plate));
+      });
+      if (availableCar) setCarPlate(availableCar.licencesPlate ?? availableCar.licencePlate ?? '');
+      setProblem(null);
+      setDescription('');
+      setRequestError('');
+      setStep('pick');
+    };
 
     return (
       <div className="page-in p-4 sm:p-6 pb-6 max-w-2xl mx-auto">
@@ -266,6 +468,7 @@ export default function SOSPage() {
                 : null
             }
             showTurnByTurn
+            followOrigin={!isCompleted && !isCancelled}
             branch={
               activeRequest.branch?.latitude != null && activeRequest.branch?.longitude != null
                 ? {
@@ -342,34 +545,43 @@ export default function SOSPage() {
 
         {requestError && <p className="text-sm mb-3" style={{ color: 'var(--sos)' }} role="alert">{requestError}</p>}
 
-        <div className="flex gap-3">
-          {!isCompleted && !isCancelled ? (
+        <div className="flex flex-col gap-2 sm:flex-row">
+          {customerCanCancel && (
             <button
               type="button"
-              className="btn btn-sos btn-lg w-full"
+              className="btn btn-sos btn-lg w-full sm:flex-1"
               disabled={cancelling}
               onClick={() => void cancelRequest()}
             >
               {cancelling ? t.cancelling : t.cancelRequest}
             </button>
-          ) : (
-            <button
-              type="button"
-              className="btn btn-primary btn-lg w-full"
-              onClick={() => {
-                setActiveRequest(null);
-                setStep('pick');
-              }}
-            >
-              {t.newEmergencyRequest}
-            </button>
           )}
+          <button
+            type="button"
+            className={`btn ${isOpenRequest ? 'btn-secondary' : 'btn-primary'} btn-lg w-full sm:flex-1`}
+            disabled={!canStartAnotherRequest}
+            onClick={startNewRequest}
+          >
+            {isOpenRequest ? t.sosNewRequestForAnotherCar : t.newEmergencyRequest}
+          </button>
         </div>
+        {driverHasArrived && (
+          <p className="text-xs mt-2" role="status" style={{ color: 'var(--text-3)' }}>{t.sosCancelUnavailableAfterArrival}</p>
+        )}
+        {isOpenRequest && carsLoaded && cars.length > 0 && !hasAnotherAvailableCar && (
+          <p className="text-xs mt-2" role="status" style={{ color: 'var(--text-3)' }}>{t.sosNoOtherCarAvailable}</p>
+        )}
       </div>
     );
   }
 
   if (step === 'location') {
+    const currentLocationLabel = coordinates?.accuracy && coordinates.accuracy > MAX_ACCEPTED_GPS_ACCURACY_METERS
+      ? lang === 'ar'
+        ? `تقدير GPS ±${Math.round(coordinates.accuracy)} م`
+        : `GPS estimate ±${Math.round(coordinates.accuracy)} m`
+      : lang === 'ar' ? 'موقعك الحالي' : 'Your current location';
+
     return (
       <div className="page-in p-4 sm:p-6 pb-6 max-w-xl mx-auto">
         <button onClick={() => setStep('pick')} className="btn btn-ghost btn-sm mb-4">← {t.back}</button>
@@ -381,15 +593,20 @@ export default function SOSPage() {
         <div className="mb-4">
           <RouteMap
             height={240}
-            destination={coordinates ? { ...coordinates, label: 'Your Location' } : null}
+            draggableDestination
+            showDestinationLabel={Boolean(coordinates)}
+            accuracyRadiusMeters={coordinates?.accuracy}
+            destination={coordinates ? { ...coordinates, label: currentLocationLabel } : null}
             onPickLocation={(latitude, longitude) => {
+              stopLocationWatch();
               setCoordinates({ latitude, longitude });
               setLocationState('ready');
               setLocationError('');
+              setRequestError('');
             }}
           />
           <p className="text-xs mt-1.5" style={{ color: 'var(--text-4)' }}>
-            {t.mapAdjustPin}
+            {lang === 'ar' ? 'اسحب علامة C إلى موقعك الدقيق أو اضغط على الموقع في الخريطة.' : 'Drag the C pin to your exact location, or tap the map to place it.'}
           </p>
         </div>
 
@@ -400,9 +617,10 @@ export default function SOSPage() {
                 <option value="">{t.chooseCar}</option>
                 {cars.map(car => {
                   const plate = car.licencesPlate ?? car.licencePlate ?? '';
+                  const hasOpenRequest = openEmergencyCarPlates.has(normalizePlate(plate));
                   return (
-                    <option key={plate} value={plate}>
-                      {car.carCompany} {car.model} · {plate}
+                    <option key={plate} value={plate} disabled={hasOpenRequest}>
+                      {car.carCompany} {car.model} · {plate}{hasOpenRequest ? ` — ${t.sosCarHasOpenRequest}` : ''}
                     </option>
                   );
                 })}
@@ -431,7 +649,7 @@ export default function SOSPage() {
         </div>
 
         <div className="flex items-center justify-between gap-3 mt-3 mb-4">
-          <p className="text-xs" style={{ color: locationError ? 'var(--sos)' : 'var(--text-3)' }} role="status">
+          <p className="text-xs" style={{ color: locationState === 'error' ? 'var(--sos)' : 'var(--text-3)' }} role="status">
             {locationError || (coordinates ? `${t.locationSelected} ${coordinates.latitude.toFixed(5)}, ${coordinates.longitude.toFixed(5)}` : t.allowGpsOrTap)}
           </p>
           <button
@@ -471,7 +689,6 @@ export default function SOSPage() {
             onClick={() => {
               setProblem(p);
               setStep('location');
-              if (!coordinates) getLocation();
             }}
             className="card card-hover text-left flex flex-col gap-2 transition-all active:scale-95"
             style={{ minHeight: 96, cursor: 'pointer', borderWidth: '2px' }}

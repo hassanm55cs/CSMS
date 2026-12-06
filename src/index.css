@@ -622,7 +622,7 @@ html[dir="rtl"] select.inp {
 .badge-confirmed   { background: var(--s-confirmed-bg);   color: var(--s-confirmed);   }
 .badge-in-progress { background: var(--s-in-progress-bg); color: var(--s-in-progress); }
 .badge-completed   { background: var(--s-completed-bg);   color: var(--s-completed);   }
-.badge-cancelled   { background: var(--s-cancelled-bg);   color: var(--s-cancelled);   }
+.badge-cancelled   { background: var(--sos-light);        color: var(--sos);           }
 .badge-available   { background: var(--s-completed-bg);   color: var(--s-completed);   }
 .badge-unavailable { background: var(--sos-light);        color: var(--sos);           }
 .badge-active      { background: var(--s-confirmed-bg);   color: var(--s-confirmed);   }
@@ -828,37 +828,28 @@ html[dir="rtl"] .app-header .customer-notification-popover {
   main[role="main"] { scroll-padding-bottom: 20px; }
 }
 
-/* Soften the instant RTL/LTR reflow without animating the entire app layer. */
+/* Keep the RTL/LTR reflow calm without compositing a full-screen overlay. */
 html.language-transitioning::after {
-  content: '';
-  position: fixed;
-  z-index: 9998;
-  inset: 0;
-  background: rgb(8, 10, 14);
-  opacity: .18;
-  pointer-events: none;
-  animation: language-direction-reveal 960ms cubic-bezier(.22, 1, .36, 1) forwards;
+  content: none;
 }
 html[dir="rtl"].language-transitioning .app-workspace main[role="main"] {
-  animation: language-content-enter-right 960ms cubic-bezier(.22, 1, .36, 1) both;
+  animation: language-content-enter-right 2.1s cubic-bezier(.32, .72, .24, 1) both;
+  will-change: transform, opacity;
 }
 html[dir="ltr"].language-transitioning .app-workspace main[role="main"] {
-  animation: language-content-enter-left 960ms cubic-bezier(.22, 1, .36, 1) both;
-}
-@keyframes language-direction-reveal {
-  from { opacity: .18; }
-  to { opacity: 0; }
+  animation: language-content-enter-left 2.1s cubic-bezier(.32, .72, .24, 1) both;
+  will-change: transform, opacity;
 }
 @keyframes language-content-enter-right {
-  from { opacity: .9; transform: translate3d(18px, 0, 0); }
+  from { opacity: .88; transform: translate3d(14px, 0, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 @keyframes language-content-enter-left {
-  from { opacity: .9; transform: translate3d(-18px, 0, 0); }
+  from { opacity: .88; transform: translate3d(-14px, 0, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 @media (prefers-reduced-motion: reduce) {
-  html.language-transitioning::after { animation: none; opacity: 0; }
+  html.language-transitioning::after { content: none; }
   html.language-transitioning .app-workspace main[role="main"] { animation: none; }
 }
 
@@ -1450,6 +1441,14 @@ html[dir="rtl"] .sliding-sidebar-link.active { box-shadow: inset -3px 0 0 var(--
   to { opacity: 1; translate: 0 0; }
 }
 
+/* The customer dashboard uses translucent cards over a colored glow. Keep the
+   glass surfaces at full opacity during their entrance so the glow does not
+   appear to change color as the cards fade in. */
+@keyframes dashboard-component-rise-in {
+  from { opacity: 1; translate: 0 12px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
 @keyframes visit-detail-panel-in {
   from { opacity: 0; translate: 0 12px; }
   to { opacity: 1; translate: 0 0; }
@@ -1475,6 +1474,30 @@ html[dir="rtl"] .sliding-sidebar-link.active { box-shadow: inset -3px 0 0 var(--
 .app-shell .page-in .card:nth-child(4) { animation-delay: 120ms; }
 .app-shell .page-in > :nth-child(5),
 .app-shell .page-in .card:nth-child(5) { animation-delay: 160ms; }
+.app-shell .customer-dashboard-page > *:not(:has(.card)),
+.app-shell .customer-dashboard-page .card {
+  animation-name: dashboard-component-rise-in;
+}
+
+@keyframes profile-data-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.app-shell .profile-page .profile-data-card {
+  animation: none !important;
+}
+.app-shell .profile-page.profile-data-ready .profile-data-content {
+  animation: profile-data-fade .3s ease-out both;
+}
+.app-shell .profile-page.profile-data-ready .profile-cars-data {
+  animation: profile-data-fade .32s ease-out 50ms both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell .profile-page.profile-data-ready .profile-data-content,
+  .app-shell .profile-page.profile-data-ready .profile-cars-data {
+    animation: none !important;
+  }
+}
 
 .app-shell .page-in.visit-detail-view > .flex {
   animation: visit-detail-panel-in .62s cubic-bezier(.2, .75, .25, 1) both;
@@ -2033,9 +2056,6 @@ html[dir="rtl"] .sliding-sidebar-layer { padding: 12px 12px 12px 0; }
     box-shadow: var(--sh-lg), inset 0 1px 0 var(--glass-edge);
     transition: clip-path .8s cubic-bezier(.22, 1, .36, 1), opacity .76s cubic-bezier(.22, 1, .36, 1);
   }
-  html[dir="rtl"] .sliding-sidebar-layer.scroll-home-only .sliding-sidebar::before {
-    clip-path: inset(calc(100% - 56px) 0 0 calc(100% - 56px) round 30px);
-  }
   .sliding-sidebar-layer.scroll-home-only .sliding-sidebar-header { display: none; }
   .sliding-sidebar-layer.scroll-home-only .sliding-sidebar-links,
   .sliding-sidebar-layer.scroll-home-only .sliding-sidebar[data-open="true"] .sliding-sidebar-links {
@@ -2117,7 +2137,19 @@ html[dir="rtl"] .sliding-sidebar-layer { padding: 12px 12px 12px 0; }
     transform: translate(-50%, -50%) !important;
     transition: none !important;
   }
-  html[dir="rtl"] .sliding-sidebar-layer.scroll-home-only .sliding-sidebar-link.current-page { left: auto; right: 0; }
+  html[dir="rtl"] .sliding-sidebar-layer.scroll-home-only .sliding-sidebar-link.current-page {
+    left: auto;
+    right: 0;
+    border-radius: 50% !important;
+  }
+  /* The RTL dock flips to the opposite edge on language change. Keep its
+     glass mask and icon locked together instead of interpolating a wide box. */
+  html.language-transitioning .sliding-sidebar-layer.scroll-home-only .sliding-sidebar::before,
+  html.language-transitioning .sliding-sidebar-layer.scroll-home-only .sliding-sidebar-link.current-page,
+  html.language-transitioning .sliding-sidebar-layer.scroll-home-only .sliding-sidebar-link.current-page > svg {
+    transition: none !important;
+    animation: none !important;
+  }
 }
 
 @keyframes dock-links-from-toggle-rtl {
@@ -2898,6 +2930,31 @@ html[dir="rtl"] .header-sidebar-toggle .sliding-sidebar-direction { right: auto;
     border-left: 1px solid var(--border);
   }
 }
+@media (max-width: 767px) {
+  /* On phones the navigation is a bottom dock in both directions. The RTL
+     drawer offsets above are for the desktop rail and must not move this dock
+     to the viewport edge or restore a side border. */
+  html[dir="rtl"] .sliding-sidebar-layer,
+  html[dir="rtl"] .sliding-sidebar-layer.open {
+    inset: auto 12px calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+    width: auto !important;
+    height: min(42dvh, 320px) !important;
+    animation: none !important;
+  }
+  html[dir="rtl"] .sliding-sidebar,
+  html[dir="rtl"] .sliding-sidebar[data-open="false"],
+  html[dir="rtl"] .sliding-sidebar[data-open="true"] {
+    border: 0 !important;
+  }
+  html[dir="rtl"] .sliding-sidebar-header {
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+  html[dir="rtl"] .sliding-sidebar[data-open="true"] .sliding-sidebar-links > .sliding-sidebar-link:first-child {
+    left: auto;
+    right: 6px;
+  }
+}
 @keyframes drawer-slide-in-rtl {
   from { opacity: 0.6; transform: translateX(16px); }
   to { opacity: 1; transform: translateX(0); }
@@ -3009,9 +3066,19 @@ html .app-shell .customer-notification-popover {
   border-color: color-mix(in srgb, var(--primary) 48%, var(--border));
 }
 html:not(.dark) .app-shell .customer-notification-popover {
-  background: color-mix(in srgb, var(--surface) 84%, transparent);
-  -webkit-backdrop-filter: blur(210px) saturate(180%);
-  backdrop-filter: blur(210px) saturate(180%);
+  isolation: isolate;
+  background: color-mix(in srgb, var(--surface) 97%, #fff 3%);
+  border-color: color-mix(in srgb, var(--border) 78%, rgba(255, 255, 255, .86));
+  box-shadow: 0 24px 70px rgba(24, 26, 32, .2),
+    inset 0 1px 0 rgba(255, 255, 255, .72),
+    inset 0 -1px 0 rgba(30, 34, 42, .05);
+  -webkit-backdrop-filter: blur(72px) saturate(155%);
+  backdrop-filter: blur(72px) saturate(155%);
+}
+html:not(.dark) .app-shell .customer-notification-popover .notification-entry {
+  background: color-mix(in srgb, var(--surface) 96%, #fff 4%);
+  -webkit-backdrop-filter: blur(32px) saturate(145%);
+  backdrop-filter: blur(32px) saturate(145%);
 }
 
 .customer-visit-notification-list {
@@ -3092,9 +3159,9 @@ html:not(.dark) .customer-visit-notification-card {
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  margin-inline-end: 18px;
-  padding-inline-end: 4px;
+  scrollbar-gutter: stable both-edges;
+  margin-inline-end: 0;
+  padding-inline: 4px;
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--text-3) 42%, transparent) transparent;
 }
@@ -3417,4 +3484,186 @@ html.dark .app-shell .modal-card.visit-detail-modal .visit-detail-service-card {
   html.dark .app-shell .customer-dashboard-page .card.customer-visit-card:is(:hover, :active, :focus) {
     border-color: color-mix(in srgb, var(--border) 72%, var(--glass-edge)) !important;
   }
+}
+
+/* A collapsed mobile dock should show only its circular current-page button;
+   the full-width rail surface otherwise remains visible behind it. */
+@media (max-width: 767px) {
+  .sliding-sidebar-layer.scroll-home-only,
+  .sliding-sidebar-layer.scroll-home-only .sliding-sidebar,
+  .sliding-sidebar-layer.scroll-home-only .sliding-sidebar-links,
+  .sliding-sidebar-layer.scroll-home-only .sliding-sidebar-link.current-page {
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .sliding-sidebar-layer.scroll-home-only .sliding-sidebar-link.current-page {
+    border: 1px solid color-mix(in srgb, var(--border) 78%, var(--glass-edge)) !important;
+    background: linear-gradient(155deg, color-mix(in srgb, var(--surface) 72%, var(--glass-edge)), color-mix(in srgb, var(--surface) 88%, transparent)) !important;
+    box-shadow: inset 0 1px 0 var(--glass-edge) !important;
+    border-radius: 50% !important;
+  }
+  .sliding-sidebar-layer.scroll-home-only .sliding-sidebar::before {
+    display: none !important;
+    content: none !important;
+  }
+}
+
+/* Light utility overlays use the active theme accent in a frosted, floating
+   glass surface while keeping enough opacity for text to remain easy to read. */
+html:not(.dark) .app-shell .palette-popover,
+html:not(.dark) .app-shell .customer-notification-popover {
+  background: linear-gradient(145deg,
+    color-mix(in srgb, color-mix(in srgb, var(--surface) 90%, var(--primary) 10%) 97%, transparent),
+    color-mix(in srgb, color-mix(in srgb, var(--surface) 94%, var(--primary) 6%) 95%, transparent)) !important;
+  border-color: color-mix(in srgb, var(--border) 72%, var(--primary) 28%) !important;
+  box-shadow: 0 26px 70px color-mix(in srgb, var(--primary) 15%, rgba(24, 28, 36, .16)),
+    inset 0 1px 0 rgba(255, 255, 255, .86),
+    inset 0 -1px 0 color-mix(in srgb, var(--primary) 8%, transparent) !important;
+  -webkit-backdrop-filter: blur(44px) saturate(165%);
+  backdrop-filter: blur(44px) saturate(165%);
+}
+html:not(.dark) .app-shell .palette-popover .palette-option {
+  background: color-mix(in srgb,
+    color-mix(in srgb, var(--surface-2) 92%, var(--primary) 8%) 96%, transparent) !important;
+  border-color: color-mix(in srgb, var(--border) 82%, var(--primary) 18%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  backdrop-filter: blur(22px) saturate(150%);
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--primary) 8%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, .76);
+}
+html:not(.dark) .app-shell .palette-popover .palette-option.active {
+  background: color-mix(in srgb,
+    color-mix(in srgb, var(--surface-2) 82%, var(--primary) 18%) 97%, transparent) !important;
+  border-color: color-mix(in srgb, var(--primary) 46%, var(--border));
+}
+html:not(.dark) .app-shell .palette-popover .palette-option:hover {
+  background: color-mix(in srgb,
+    color-mix(in srgb, var(--surface-2) 84%, var(--primary) 16%) 97%, transparent) !important;
+  border-color: color-mix(in srgb, var(--primary) 38%, var(--border));
+}
+html:not(.dark) .app-shell .customer-notification-popover .notification-entry {
+  background: color-mix(in srgb,
+    color-mix(in srgb, var(--surface-2) 91%, var(--primary) 9%) 96%, transparent) !important;
+  border-color: color-mix(in srgb, var(--border) 78%, var(--primary) 22%);
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--primary) 7%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, .78);
+  -webkit-backdrop-filter: blur(24px) saturate(155%);
+  backdrop-filter: blur(24px) saturate(155%);
+}
+html:not(.dark) .app-shell .customer-notification-popover .notification-entry--emergency {
+  background: color-mix(in srgb,
+    color-mix(in srgb, var(--surface-2) 86%, var(--primary) 14%) 97%, transparent) !important;
+}
+html:not(.dark) .app-shell .customer-notification-popover .notification-entry:hover {
+  background: color-mix(in srgb,
+    color-mix(in srgb, var(--surface-2) 84%, var(--primary) 16%) 97%, transparent) !important;
+  border-color: color-mix(in srgb, var(--primary) 42%, var(--border));
+}
+
+@media (max-width: 767px) {
+  /* Give the mobile scrollbar a consistent empty lane; equal inline padding
+     keeps the visit cards centered instead of letting the thumb sit over them. */
+  .modal-card.notification-visit-modal .notification-visit-modal-content {
+    padding-inline: 18px !important;
+    scrollbar-gutter: stable both-edges;
+  }
+  /* The trailing margin and padding used by the notification scroller were
+     consuming space on only one side and visibly shifting every row left. */
+  .app-shell .customer-notification-scroll-area {
+    box-sizing: border-box;
+    margin-inline: 0 !important;
+    padding-inline: 10px;
+    scrollbar-gutter: stable both-edges;
+  }
+}
+
+/* Light-mode visit dialogs get a dedicated inset scrollbar lane. The service
+   cards keep equal side spacing, and the thumb uses the active theme color. */
+html:not(.dark) .app-shell .modal-card.notification-visit-modal .notification-visit-modal-content,
+html:not(.dark) .app-shell .modal-card.visit-detail-modal .visit-detail-modal-content {
+  box-sizing: border-box;
+  margin-inline: 0 !important;
+  padding-inline: 20px !important;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--primary) 68%, var(--text-3)) color-mix(in srgb, var(--surface-2) 82%, var(--primary) 18%);
+}
+html:not(.dark) .app-shell .modal-card.notification-visit-modal .notification-visit-modal-content::-webkit-scrollbar,
+html:not(.dark) .app-shell .modal-card.visit-detail-modal .visit-detail-modal-content::-webkit-scrollbar {
+  width: 8px;
+}
+html:not(.dark) .app-shell .modal-card.notification-visit-modal .notification-visit-modal-content::-webkit-scrollbar-track,
+html:not(.dark) .app-shell .modal-card.visit-detail-modal .visit-detail-modal-content::-webkit-scrollbar-track {
+  margin-block: 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface-2) 82%, var(--primary) 18%);
+}
+html:not(.dark) .app-shell .modal-card.notification-visit-modal .notification-visit-modal-content::-webkit-scrollbar-thumb,
+html:not(.dark) .app-shell .modal-card.visit-detail-modal .visit-detail-modal-content::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 68%, var(--text-3));
+  background-clip: padding-box;
+}
+html.dark .app-shell .modal-card.notification-visit-modal .notification-visit-modal-content,
+html.dark .app-shell .modal-card.visit-detail-modal .visit-detail-modal-content {
+  box-sizing: border-box;
+  margin-inline: 0 !important;
+  padding-inline: 20px !important;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--primary) 72%, #CBD5E1 28%) color-mix(in srgb, var(--surface-3) 76%, var(--primary) 24%);
+}
+html.dark .app-shell .modal-card.notification-visit-modal .notification-visit-modal-content::-webkit-scrollbar,
+html.dark .app-shell .modal-card.visit-detail-modal .visit-detail-modal-content::-webkit-scrollbar {
+  width: 8px;
+}
+html.dark .app-shell .modal-card.notification-visit-modal .notification-visit-modal-content::-webkit-scrollbar-track,
+html.dark .app-shell .modal-card.visit-detail-modal .visit-detail-modal-content::-webkit-scrollbar-track {
+  margin-block: 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface-3) 76%, var(--primary) 24%);
+}
+html.dark .app-shell .modal-card.notification-visit-modal .notification-visit-modal-content::-webkit-scrollbar-thumb,
+html.dark .app-shell .modal-card.visit-detail-modal .visit-detail-modal-content::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 72%, #CBD5E1 28%);
+  background-clip: padding-box;
+}
+
+/* Give notification visit details the same floating frosted treatment in dark
+   mode, using the selected palette accent without introducing a white sheen. */
+html.dark .app-shell .modal-card.notification-visit-modal {
+  border-color: color-mix(in srgb, var(--border) 70%, var(--primary) 30%);
+  background: linear-gradient(145deg,
+    color-mix(in srgb, color-mix(in srgb, var(--surface) 90%, var(--primary) 10%) 94%, transparent),
+    color-mix(in srgb, color-mix(in srgb, var(--surface) 95%, var(--primary) 5%) 91%, transparent));
+  box-shadow: 0 26px 70px color-mix(in srgb, #000 52%, var(--primary) 12%),
+    inset 0 1px 0 color-mix(in srgb, var(--glass-edge) 78%, var(--primary) 22%),
+    inset 0 -1px 0 color-mix(in srgb, var(--primary) 9%, transparent);
+  -webkit-backdrop-filter: blur(44px) saturate(155%);
+  backdrop-filter: blur(44px) saturate(155%);
+}
+html.dark .app-shell .modal-card.notification-visit-modal > .flex {
+  background: color-mix(in srgb,
+    color-mix(in srgb, var(--surface) 92%, var(--primary) 8%) 96%, transparent);
+  border-color: color-mix(in srgb, var(--border) 72%, var(--primary) 28%);
+  -webkit-backdrop-filter: blur(32px) saturate(150%);
+  backdrop-filter: blur(32px) saturate(150%);
+}
+html.dark .app-shell .modal-card.notification-visit-modal .notification-detail-content-enter > div.rounded-xl.p-3.mb-4,
+html.dark .app-shell .modal-card.notification-visit-modal .notification-detail-content-enter .space-y-3 > section.card {
+  border-color: color-mix(in srgb, var(--border) 72%, var(--primary) 28%);
+  background: linear-gradient(145deg,
+    color-mix(in srgb, color-mix(in srgb, var(--surface-2) 91%, var(--primary) 9%) 95%, transparent),
+    color-mix(in srgb, color-mix(in srgb, var(--surface-2) 96%, var(--primary) 4%) 92%, transparent)) !important;
+  box-shadow: 0 10px 26px color-mix(in srgb, #000 28%, var(--primary) 8%),
+    inset 0 1px 0 color-mix(in srgb, var(--glass-edge) 72%, var(--primary) 28%);
+  -webkit-backdrop-filter: blur(30px) saturate(150%);
+  backdrop-filter: blur(30px) saturate(150%);
 }

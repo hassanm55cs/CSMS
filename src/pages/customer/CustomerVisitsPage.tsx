@@ -3,7 +3,7 @@ import { Icon } from '../../components/ui/Icon';
 import { Modal } from '../../components/ui/Modal';
 import { SeverityPill } from '../../components/visits/SeverityPill';
 import { VisitStatusBadge } from '../../components/visits/VisitStatusBadge';
-import { adminApi, authorizedFetch } from '../../utils/adminApi';
+import { adminApi, authorizedFetch, readApiError } from '../../utils/adminApi';
 import { useT } from '../../i18n/useT';
 import { useTheme } from '../../context/ThemeContext';
 import { translateBranchName, translateStatus } from '../../i18n/translations';
@@ -47,17 +47,18 @@ type Choice = 'accept' | 'reject';
 const isWaitingForCustomer = (status = '') =>
   status.toLowerCase().replace(/[^a-z]/g, '') === 'pendingcustomerconfirmation';
 
+const isVisitStillEntered = (status = '') => {
+  const normalized = status.toLowerCase().replace(/[^a-z]/g, '');
+  // The API exposes Status.Entered as "Requested" for customer-facing visits.
+  return normalized === 'entered' || normalized === 'requested';
+};
+
 const normalizeSeverity = (value = ''): 'critical' | 'warning' | 'normal' => {
   const s = value.toLowerCase();
   if (s.includes('critical') || s.includes('crtical')) return 'critical';
   if (s.includes('warning')) return 'warning';
   return 'normal';
 };
-
-async function errorMessage(response: Response) {
-  const body = await response.json().catch(() => null);
-  return body?.message ?? body?.Message ?? body?.title ?? `Request failed (${response.status}).`;
-}
 
 export default function CustomerVisitsPage() {
   const t = useT();
@@ -74,6 +75,7 @@ export default function CustomerVisitsPage() {
   const [choices, setChoices] = useState<Record<number, Choice>>({});
   const [submittingConfirm, setSubmittingConfirm] = useState(false);
   const [confirmMessage, setConfirmMessage] = useState('');
+  const [cancellingVisit, setCancellingVisit] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -90,7 +92,7 @@ export default function CustomerVisitsPage() {
         const response = await authorizedFetch(`${API_URL}/bookings?page=${page}&pageSize=20`, {
           headers: { Authorization: `Bearer ${token}` },
         });
-        if (!response.ok) throw new Error(await errorMessage(response));
+        if (!response.ok) throw new Error(await readApiError(response));
         const result = await response.json() as PageResult<Visit>;
         if (active) {
           setVisits(result.data ?? result.Data ?? []);
@@ -145,7 +147,7 @@ export default function CustomerVisitsPage() {
       const response = await authorizedFetch(`${API_URL}/bookings/${visit.visitId}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (!response.ok) throw new Error(await errorMessage(response));
+      if (!response.ok) throw new Error(await readApiError(response));
       setDetail(await response.json() as VisitDetail);
     } catch (reason) {
       setDetailError(reason instanceof Error ? reason.message : 'Could not load visit details.');
@@ -188,6 +190,33 @@ export default function CustomerVisitsPage() {
       setDetailError(reason instanceof Error ? reason.message : 'Could not send your choices.');
     } finally {
       setSubmittingConfirm(false);
+    }
+  };
+
+  const cancelVisit = async () => {
+    if (!detail || !isVisitStillEntered(detail.status) || !window.confirm(t.cancelVisitConfirm)) return;
+
+    setCancellingVisit(true);
+    setDetailError('');
+    setConfirmMessage('');
+    try {
+      const result = await adminApi<{ status?: string; Status?: string }>(`/bookings/${detail.visitId}/cancel`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: 'Cancelled by customer' }),
+      });
+      const nextStatus = result.status ?? result.Status ?? 'Cancelled';
+      setDetail(current => current ? { ...current, status: nextStatus } : null);
+      setVisits(current => current.map(visit => visit.visitId === detail.visitId ? { ...visit, status: nextStatus } : visit));
+      setSelected(current => current?.visitId === detail.visitId ? { ...current, status: nextStatus } : current);
+      setConfirmMessage(t.visitCancelled);
+      window.dispatchEvent(new Event('csms:notifications-changed'));
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : '';
+      setDetailError(/only visits that are still waiting to start/i.test(message)
+        ? t.visitCancelUnavailable
+        : message || t.visitCancelFailed);
+    } finally {
+      setCancellingVisit(false);
     }
   };
 
@@ -294,6 +323,14 @@ export default function CustomerVisitsPage() {
                     : decidedCount !== pendingItems.length
                       ? `Choose accept or reject for recommendations (${decidedCount}/${pendingItems.length})`
                       : 'Send choices to service team'}
+                </button>
+              </div>
+            )}
+            {isVisitStillEntered(detail.status) && (
+              <div className="pt-3 border-t" style={{ borderColor: 'var(--border)' }}>
+                <button type="button" onClick={() => void cancelVisit()} disabled={cancellingVisit}
+                  className="btn btn-ghost btn-sm w-full text-red-500">
+                  {cancellingVisit ? t.cancellingVisit : t.cancelVisit}
                 </button>
               </div>
             )}

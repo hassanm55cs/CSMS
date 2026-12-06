@@ -17,6 +17,11 @@ type BookingResult = { visitId: number; bookingReference: string; carLicencePlat
 type Step = 1 | 2 | 3;
 
 const apiError = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
+const amount = (value: unknown) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+const formatAmount = (value: unknown) => amount(value).toLocaleString();
 const localToday = () => {
   const now = new Date();
   return String(now.getFullYear()) + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
@@ -82,7 +87,7 @@ export default function ServiceBookingPage() {
     : [];
   const availableBranchProducts = branchProducts.filter(item => item.quantity > 0);
   const selectedProducts = availableBranchProducts.filter(item => selectedProductIds.includes(item.productId));
-  const productsTotal = selectedProducts.reduce((total, item) => total + item.price, 0);
+  const productsTotal = selectedProducts.reduce((total, item) => total + amount(item.price), 0);
   const branch = branches.find(item => item.branchId === selectedBranch) ?? null;
   const today = useMemo(localToday, []);
   const todayClosedForBooking = isAfterBranchCloseToday(branch?.closeTime);
@@ -204,7 +209,7 @@ export default function ServiceBookingPage() {
                   return <button key={schedule.serviceByKmId} type="button" aria-pressed={selected} onClick={() => setSelectedKmScheduleId(selected ? null : schedule.serviceByKmId)} className="card text-left transition-colors" style={{ padding: '12px', borderColor: selected ? 'var(--primary)' : 'var(--border)', background: selected ? 'var(--primary-light)' : undefined }}>
                     <span className="flex items-center justify-between gap-2"><span className="font-semibold text-sm" style={{ color: 'var(--text)' }}>{lang === 'ar' ? `خدمة ${schedule.kilometerInterval.toLocaleString()} كم` : `${schedule.kilometerInterval.toLocaleString()} km service`}</span>{selected && <Icon name="check" size={18} />}</span>
                     <span className="block text-xs mt-1" style={{ color: 'var(--text-3)' }}>{schedule.description}</span>
-                    <span className="block text-xs font-semibold mt-2" style={{ color: 'var(--primary)' }}>{lang === 'ar' ? 'السعر' : 'Price'} · EGP {(schedule.price ?? products.reduce((total, product) => total + (product.price ?? 0), 0)).toLocaleString()}</span>
+                    <span className="block text-xs font-semibold mt-2" style={{ color: 'var(--primary)' }}>{lang === 'ar' ? 'السعر' : 'Price'} · EGP {formatAmount(products.length > 0 ? products.reduce((total, product) => total + amount(product.price), 0) : schedule.price)}</span>
                     {products.length > 0 && <span className="flex flex-wrap gap-1.5 mt-2">{products.map(product => {
                       const inStock = branchProducts.some(stock => stock.productId === product.productId && stock.quantity > 0);
                       const checked = selectedBranch && !loadingProducts;
@@ -238,7 +243,7 @@ export default function ServiceBookingPage() {
                   <ul className="divide-y" style={{ borderColor: 'var(--border)' }}>
                     {selectedProducts.map(item => <li key={item.productId} className="flex items-center justify-between gap-3 px-4 py-3">
                       <span className="text-sm font-medium min-w-0 flex-1" style={{ color: 'var(--text)' }}>{item.name}</span>
-                      <span className="text-sm font-mono font-semibold whitespace-nowrap" style={{ color: 'var(--primary)' }}>EGP {item.price.toLocaleString()}</span>
+                      <span className="text-sm font-mono font-semibold whitespace-nowrap" style={{ color: 'var(--primary)' }}>EGP {formatAmount(item.price)}</span>
                       {selectedKmSchedule && kmScheduleProductIds.has(item.productId)
                         ? <span className="text-[11px] font-medium whitespace-nowrap" style={{ color: 'var(--text-4)' }}>{t.included}</span>
                         : <button type="button" className="btn btn-ghost btn-sm p-0 w-8 min-w-8" onClick={() => setSelectedProductIds(current => current.filter(id => id !== item.productId))} aria-label={lang === 'ar' ? `إزالة ${item.name} من المنتجات المختارة` : `Remove ${item.name} from selected products`} title={lang === 'ar' ? 'إزالة هذا المنتج' : 'Remove this product'}><Icon name="close" size={16} /></button>}
@@ -282,7 +287,7 @@ export default function ServiceBookingPage() {
             }} className="w-full text-left p-3 rounded-xl border transition-colors flex items-center gap-3" style={{ background: selected ? 'var(--primary-light)' : 'var(--surface)', borderColor: selected ? 'var(--primary)' : 'var(--border)', opacity: includedInSchedule ? 0.82 : 1 }}>
               <span className="w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 border" style={{ color: selected ? 'var(--primary)' : 'transparent', borderColor: selected ? 'var(--primary)' : 'var(--border)' }}>{selected && <Icon name="check" size={14} />}</span>
               <span className="flex-1 min-w-0"><span className="block text-sm font-semibold" style={{ color: 'var(--text)' }}>{item.name}{includedInSchedule ? ` · ${t.includedInService}` : ''}</span><span className="block text-xs mt-1" style={{ color: 'var(--text-3)' }}>{item.quantity} {t.inStock}</span></span>
-              <span className="text-sm font-mono font-semibold whitespace-nowrap" style={{ color: 'var(--primary)' }}>EGP {item.price.toLocaleString()}</span>
+              <span className="text-sm font-mono font-semibold whitespace-nowrap" style={{ color: 'var(--primary)' }}>EGP {formatAmount(item.price)}</span>
             </button>;
           })}
         </div>
