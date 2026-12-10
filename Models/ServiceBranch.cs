@@ -21,6 +21,9 @@ public partial class ServiceBranch
 
     public DateOnly OpeningDate { get; set; }
 
+    // JSON array of DayOfWeek numbers (Sunday = 0) for branch weekly days off.
+    public string ClosedDaysJson { get; set; } = "[5,6]";
+
     public int? ManagerId { get; set; }
 
     public virtual ICollection<BranchProduct> BranchProducts { get; set; } = new List<BranchProduct>();

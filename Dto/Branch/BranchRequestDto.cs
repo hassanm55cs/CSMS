@@ -1,8 +1,9 @@
 using System.ComponentModel.DataAnnotations;
+using System.Linq;
 
 namespace CSMS.Dto.Branch
 {
-    public class BranchRequestDto
+    public class BranchRequestDto : IValidatableObject
     {
         [Required]
         [MaxLength(100)]
@@ -33,7 +34,22 @@ namespace CSMS.Dto.Branch
         [Required]
         public DateOnly OpeningDate { get; set; }
 
+        /// <summary>Weekly days off, using DayOfWeek values (Sunday = 0). Defaults to Friday and Saturday.</summary>
+        public List<int> ClosedDays { get; set; } = [5, 6];
+
         /// <summary>Optional EmployeeId of the branch manager. Send null if no manager yet.</summary>
         public int? ManagerId { get; set; }
+
+        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+        {
+            if (ClosedDays is null || ClosedDays.Any(day => day < 0 || day > 6))
+            {
+                yield return new ValidationResult("ClosedDays must contain weekday values from 0 (Sunday) to 6 (Saturday).", [nameof(ClosedDays)]);
+                yield break;
+            }
+
+            if (ClosedDays.Distinct().Count() != ClosedDays.Count)
+                yield return new ValidationResult("ClosedDays must not contain duplicate days.", [nameof(ClosedDays)]);
+        }
     }
 }

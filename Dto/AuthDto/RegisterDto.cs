@@ -22,7 +22,8 @@ namespace CSMS.Dto.AuthDto
         public string Address { get; set; } = string.Empty;
 
         [Required]
-        [MinLength(8)]
+        [MinLength(8, ErrorMessage = "Password must be at least 8 characters.")]
+        [RegularExpression(@"^(?=.*[@#!])[\p{L}\p{Nd}@#!]{8,}$", ErrorMessage = "Use at least 8 characters. Include at least one of @, #, or !. Only letters, numbers, and these symbols are allowed.")]
         public string Password { get; set; } = string.Empty;
 
         [Required]

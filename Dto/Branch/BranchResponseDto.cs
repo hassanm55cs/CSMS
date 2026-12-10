@@ -11,6 +11,7 @@ namespace CSMS.Dto.Branch
         public double? Longitude { get; set; }
         public string OpenTime { get; set; } = null!;
         public string CloseTime { get; set; } = null!;
+        public List<int> ClosedDays { get; set; } = [];
         public ManagerSummaryDto? Manager { get; set; }
         public int EmployeeCount { get; set; }
         public int DriverCount { get; set; }
@@ -32,6 +33,7 @@ namespace CSMS.Dto.Branch
         public double? Longitude { get; set; }
         public string OpenTime { get; set; } = null!;
         public string CloseTime { get; set; } = null!;
+        public List<int> ClosedDays { get; set; } = [];
         public DateOnly OpeningDate { get; set; }
         public ManagerSummaryDto? Manager { get; set; }
         public List<EmployeeSummaryDto> Employees { get; set; } = [];

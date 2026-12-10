@@ -19,7 +19,7 @@ namespace CSMS.Dto.EmployeeDto
         public decimal Salary { get; set; }
         [Required,Range(0,int.MaxValue,ErrorMessage ="value must be greater than zero")]
         public int BranchId { get; set; }
-        [Required,MinLength(10)]
+        [Required, MinLength(8, ErrorMessage = "Password must be at least 8 characters."), RegularExpression(@"^(?=.*[@#!])[\p{L}\p{Nd}@#!]{8,}$", ErrorMessage = "Use at least 8 characters. Include at least one of @, #, or !. Only letters, numbers, and these symbols are allowed.")]
         public string Password { get; set; }
         [Required]
         [Compare(nameof(Password))]

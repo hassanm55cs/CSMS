@@ -64,8 +64,8 @@ namespace CSMS.service.Visits
             var today = DateOnly.FromDateTime(cairoNow);
             if (dto.ServiceDate < today)
                 throw new InvalidOperationException("Service date must not be in the past.");
-            if (dto.ServiceDate.DayOfWeek is DayOfWeek.Friday or DayOfWeek.Saturday)
-                throw new InvalidOperationException("The branch is closed on Fridays and Saturdays. Choose the next available day.");
+            if (BranchDaysOff.Parse(branch.ClosedDaysJson).Contains((int)dto.ServiceDate.DayOfWeek))
+                throw new InvalidOperationException("The selected branch is closed on this day. Choose another available day.");
             if (dto.ServiceDate == today && TimeOnly.FromDateTime(cairoNow) >= branch.CloseTime)
                 throw new InvalidOperationException("This branch is closed for new bookings today. Choose the next available day.");
 
@@ -282,7 +282,7 @@ namespace CSMS.service.Visits
             var cairoNow = CairoNow();
             var currentTime = TimeOnly.FromDateTime(cairoNow);
             var branchIsOpen = branch is not null
-                && cairoNow.DayOfWeek is not (DayOfWeek.Friday or DayOfWeek.Saturday)
+                && !BranchDaysOff.Parse(branch.ClosedDaysJson).Contains((int)cairoNow.DayOfWeek)
                 && currentTime >= branch.OpenTime
                 && currentTime < branch.CloseTime;
 

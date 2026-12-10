@@ -1,6 +1,7 @@
 using CSMS.Data;
 using CSMS.Dto.Branch;
 using CSMS.Dto.Common;
+using CSMS.Helper;
 using CSMS.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -74,6 +75,7 @@ namespace CSMS.service.Branch
                 OpenTime       = TimeOnly.Parse(dto.OpenTime),
                 CloseTime      = TimeOnly.Parse(dto.CloseTime),
                 OpeningDate    = dto.OpeningDate,
+                ClosedDaysJson = BranchDaysOff.Serialize(dto.ClosedDays),
                 ManagerId      = dto.ManagerId
             };
 
@@ -96,6 +98,7 @@ namespace CSMS.service.Branch
             branch.OpenTime       = TimeOnly.Parse(dto.OpenTime);
             branch.CloseTime      = TimeOnly.Parse(dto.CloseTime);
             branch.OpeningDate    = dto.OpeningDate;
+            branch.ClosedDaysJson = BranchDaysOff.Serialize(dto.ClosedDays);
             branch.ManagerId      = dto.ManagerId;
 
             await _context.SaveChangesAsync();
@@ -137,6 +140,7 @@ namespace CSMS.service.Branch
             Longitude     = b.Longitude,
             OpenTime      = b.OpenTime.ToString("HH:mm"),
             CloseTime     = b.CloseTime.ToString("HH:mm"),
+            ClosedDays    = BranchDaysOff.Parse(b.ClosedDaysJson),
             EmployeeCount = b.Employees?.Count ?? 0,
             DriverCount   = b.Drivers?.Count   ?? 0,
             Manager       = b.Manager is null ? null : new ManagerSummaryDto
@@ -156,6 +160,7 @@ namespace CSMS.service.Branch
             Longitude   = b.Longitude,
             OpenTime    = b.OpenTime.ToString("HH:mm"),
             CloseTime   = b.CloseTime.ToString("HH:mm"),
+            ClosedDays  = BranchDaysOff.Parse(b.ClosedDaysJson),
             OpeningDate = b.OpeningDate,
             Manager     = b.Manager is null ? null : new ManagerSummaryDto
             {

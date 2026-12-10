@@ -347,6 +347,9 @@ public partial class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             entity.Property(e => e.CloseTime).HasColumnName("Close_time");
             entity.Property(e => e.OpenTime).HasColumnName("Open_time");
             entity.Property(e => e.OpeningDate).HasColumnName("Opening_date");
+            entity.Property(e => e.ClosedDaysJson)
+                .HasColumnName("ClosedDays")
+                .HasDefaultValue("[5,6]");
 
             entity.HasOne(d => d.Manager).WithOne(p => p.ServiceBranch).HasForeignKey<ServiceBranch>(d => d.ManagerId);
         });
