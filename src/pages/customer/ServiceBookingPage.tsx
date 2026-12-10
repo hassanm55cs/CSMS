@@ -10,13 +10,14 @@ import { useTheme } from '../../context/ThemeContext';
 import { translateBranchName, translateVehicleValue } from '../../i18n/translations';
 
 type CustomerCar = { licencePlate: string; carCompany: string; model: string; manufactureDate: string; currentKm: number; color: string };
-type Branch = { branchId: number; name: string; location: string; openTime?: string; closeTime?: string };
+type Branch = { branchId: number; name: string; location: string; openTime?: string; closeTime?: string; closedDays?: number[] };
 type StockProduct = { productId: number; name: string; price: number; quantity: number; warrantyMonths?: number };
 type KmServiceSchedule = { serviceByKmId: number; kilometerInterval: number; description: string; price?: number; products?: Array<{ productId: number; name: string; price?: number }> };
 type BookingResult = { visitId: number; bookingReference: string; carLicencePlate: string; branchId: number; serviceDate: string; status: string };
 type Step = 1 | 2 | 3;
 
 const apiError = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
+const defaultClosedDays = [5, 6];
 const amount = (value: unknown) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
@@ -26,12 +27,15 @@ const localToday = () => {
   const now = new Date();
   return String(now.getFullYear()) + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
 };
-const isBranchClosed = (date: Date) => date.getDay() === 5 || date.getDay() === 6;
-const nextBranchOpenDay = (date: Date) => {
+const isBranchClosed = (date: Date, closedDays: number[] = defaultClosedDays) => closedDays.includes(date.getDay());
+const nextBranchOpenDay = (date: Date, closedDays: number[] = defaultClosedDays) => {
   const next = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  while (isBranchClosed(next)) next.setDate(next.getDate() + 1);
+  while (isBranchClosed(next, closedDays)) next.setDate(next.getDate() + 1);
   return next;
 };
+const closedDayNames = (closedDays: number[], lang: string) => closedDays
+  .filter(day => day >= 0 && day <= 6)
+  .map(day => new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-EG', { weekday: 'long' }).format(new Date(2023, 0, 1 + day)));
 const isAfterBranchCloseToday = (closeTime?: string) => {
   if (!closeTime) return false;
   const now = new Date();
@@ -89,8 +93,10 @@ export default function ServiceBookingPage() {
   const selectedProducts = availableBranchProducts.filter(item => selectedProductIds.includes(item.productId));
   const productsTotal = selectedProducts.reduce((total, item) => total + amount(item.price), 0);
   const branch = branches.find(item => item.branchId === selectedBranch) ?? null;
+  const branchClosedDays = branch?.closedDays ?? defaultClosedDays;
+  const branchClosedDayNames = closedDayNames(branchClosedDays, lang);
+  const todayClosedForBooking = Boolean(branch && (isBranchClosed(new Date(), branchClosedDays) || isAfterBranchCloseToday(branch.closeTime)));
   const today = useMemo(localToday, []);
-  const todayClosedForBooking = isAfterBranchCloseToday(branch?.closeTime);
   const calendarCells = useMemo(() => {
     const firstWeekday = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1).getDay();
     const dayCount = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 0).getDate();
@@ -101,7 +107,7 @@ export default function ServiceBookingPage() {
 
   const chooseBranch = async (branchId: number) => {
     const requestId = ++branchRequestId.current;
-    setSelectedBranch(branchId); setSelectedProductIds([]); setBranchProducts([]); setError('');
+    setSelectedBranch(branchId); setSelectedProductIds([]); setBranchProducts([]); setDate(''); setError('');
     if (!branchId) { setLoadingProducts(false); return; }
     setLoadingProducts(true);
     try {
@@ -193,7 +199,7 @@ export default function ServiceBookingPage() {
                 <div className="min-w-0">
                   <div className="text-xs font-semibold" style={{ color: 'var(--text-2)' }}>{t.branchHours}</div>
                   <div className="text-sm mt-0.5" style={{ color: 'var(--text)' }}>{branch.openTime && branch.closeTime ? `${branch.openTime.slice(0, 5)} – ${branch.closeTime.slice(0, 5)}` : t.hoursUnavailable}</div>
-                  <div className="text-xs mt-0.5" style={{ color: 'var(--text-3)' }}>{lang === 'ar' ? 'مغلق يومي الجمعة والسبت' : 'Closed Fridays and Saturdays'}{todayClosedForBooking ? ` · ${lang === 'ar' ? 'انتهى الحجز لهذا اليوم' : 'Booking for today has closed'}` : ''}</div>
+                  <div className="text-xs mt-0.5" style={{ color: 'var(--text-3)' }}>{branchClosedDayNames.length ? `${lang === 'ar' ? 'الإجازة الأسبوعية: ' : 'Weekly days off: '}${branchClosedDayNames.join(lang === 'ar' ? '، ' : ', ')}` : (lang === 'ar' ? 'لا توجد إجازة أسبوعية' : 'No weekly days off')}{todayClosedForBooking && !isBranchClosed(new Date(), branchClosedDays) ? ` · ${lang === 'ar' ? 'انتهى الحجز لهذا اليوم' : 'Booking for today has closed'}` : ''}</div>
                 </div>
               </div>}
             </div>
@@ -259,12 +265,12 @@ export default function ServiceBookingPage() {
             <div>
               <span className="block text-sm font-medium mb-2" style={{ color: 'var(--text-2)' }}>{t.date}</span>
               <button type="button" onClick={() => {
-                const initialDate = date ? new Date(`${date}T00:00:00`) : new Date(`${today}T00:00:00`);
-                let initialMonth = nextBranchOpenDay(initialDate);
-                if (!date && todayClosedForBooking) initialMonth = nextBranchOpenDay(new Date(initialMonth.getFullYear(), initialMonth.getMonth(), initialMonth.getDate() + 1));
+                let initialDate = date ? new Date(`${date}T00:00:00`) : new Date(`${today}T00:00:00`);
+                if (!date && todayClosedForBooking) initialDate.setDate(initialDate.getDate() + 1);
+                const initialMonth = nextBranchOpenDay(initialDate, branchClosedDays);
                 setCalendarMonth(new Date(initialMonth.getFullYear(), initialMonth.getMonth(), 1));
                 setShowDatePicker(true);
-              }} aria-haspopup="dialog" className="w-full min-h-[42px] px-3.5 py-2 rounded-[10px] border flex items-center justify-between gap-3 text-left text-sm transition-colors" style={{ background: 'var(--surface)', borderColor: date ? 'var(--primary)' : 'var(--border-2)', color: date ? 'var(--text)' : 'var(--text-4)' }}>
+              }} disabled={!selectedBranch} aria-haspopup="dialog" className="w-full min-h-[42px] px-3.5 py-2 rounded-[10px] border flex items-center justify-between gap-3 text-left text-sm transition-colors disabled:opacity-50" style={{ background: 'var(--surface)', borderColor: date ? 'var(--primary)' : 'var(--border-2)', color: date ? 'var(--text)' : 'var(--text-4)' }}>
                 <span className="flex items-center gap-2 min-w-0"><Icon name="calendar" size={17} /><span className="truncate">{displayDate || t.chooseDate}</span></span>
                 <span aria-hidden="true" style={{ color: 'var(--text-3)' }}>⌄</span>
               </button>
@@ -297,7 +303,7 @@ export default function ServiceBookingPage() {
         </div>
       </Modal>}
       {showDatePicker && step === 2 && <Modal title={t.chooseDate} onClose={() => setShowDatePicker(false)}>
-        <p className="text-sm mb-4" style={{ color: 'var(--text-3)' }}>{t.branchClosedDays}</p>
+        <p className="text-sm mb-4" style={{ color: 'var(--text-3)' }}>{branchClosedDayNames.length ? `${lang === 'ar' ? 'الفرع مغلق في: ' : 'This branch is closed on: '}${branchClosedDayNames.join(lang === 'ar' ? '، ' : ', ')}` : (lang === 'ar' ? 'الفرع لا يغلق في أيام أسبوعية محددة.' : 'This branch has no weekly closing days.')}</p>
         <div className="flex items-center justify-between gap-3 mb-4">
           <button type="button" className="btn btn-ghost btn-sm" aria-label={t.previousMonth} onClick={() => setCalendarMonth(month => new Date(month.getFullYear(), month.getMonth() - 1, 1))}><Icon name="arrowLeft" size={18} /></button>
           <h4 className="font-semibold" style={{ color: 'var(--text)' }}>{new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : undefined, { month: 'long', year: 'numeric' }).format(calendarMonth)}</h4>
@@ -311,7 +317,7 @@ export default function ServiceBookingPage() {
             if (day === null) return <span key={`empty-${index}`} aria-hidden="true" />;
             const key = formatDateKey(calendarMonth.getFullYear(), calendarMonth.getMonth(), day);
             const dayDate = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), day);
-            const disabled = key < today || isBranchClosed(dayDate) || (key === today && todayClosedForBooking);
+            const disabled = key < today || isBranchClosed(dayDate, branchClosedDays) || (key === today && todayClosedForBooking);
             const selected = key === date;
             return <button key={key} type="button" disabled={disabled} aria-pressed={selected} onClick={() => { setDate(key); setShowDatePicker(false); }} className="aspect-square rounded-xl text-sm font-medium transition-colors disabled:opacity-30" style={{ background: selected ? 'var(--primary)' : 'transparent', color: selected ? '#fff' : 'var(--text)', border: key === today && !selected ? '1px solid var(--primary)' : '1px solid transparent' }}>{day}</button>;
           })}

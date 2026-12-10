@@ -26,6 +26,9 @@ function fieldLabel(field: string): string {
 function friendlyValidationMessage(message: string, field?: string): string {
   const normalized = message.toLowerCase();
   const label = field ? fieldLabel(field) : 'Password';
+  if (normalized.includes('only letters, numbers') || normalized.includes('invalidpasswordformat')) {
+    return `${label} must be at least 8 characters, include @, #, or !, and use only letters, numbers, and those symbols.`;
+  }
   if (normalized.includes('non alphanumeric') || normalized.includes('non-alphanumeric') || normalized.includes('special character')) {
     return `${label} must include a special character, such as ! or #.`;
   }

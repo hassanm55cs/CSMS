@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { adminApi, unwrapList } from '../../utils/adminApi';
+import { passwordPolicyError } from '../../utils/passwordPolicy';
 type Branch = { branchId: number; name: string };
 type Employee = {
   employeeId: number; fullName: string; email: string; phoneNumber: string; faculty: string;
@@ -71,14 +72,12 @@ export default function AdminStaffPage() {
     setError('');
     setMessage('');
     if (editingId === null) {
-      if (form.password.length < 10) {
-        setError('Temporary password must be at least 10 characters.');
-        return;
-      }
-      if (!/[A-Z]/.test(form.password) || !/[a-z]/.test(form.password) || !/\d/.test(form.password) || !/[^A-Za-z0-9]/.test(form.password)) {
-        setError('Temporary password must include an uppercase letter, a lowercase letter, a number, and a special character such as ! or #.');
-        return;
-      }
+      const policyError = passwordPolicyError(form.password, {
+        minimum: 'Temporary password must be at least 8 characters.',
+        allowedCharacters: 'Use only letters, numbers, and @, #, or ! in the password.',
+        specialRequired: 'Include at least one of @, #, or ! in the password.',
+      });
+      if (policyError) { setError(policyError); return; }
       if (form.password !== form.confirmPassword) {
         setError('Temporary password and confirmation do not match.');
         return;
@@ -137,7 +136,6 @@ export default function AdminStaffPage() {
             className="inp pr-10"
             type={visible ? 'text' : 'password'}
             required
-            minLength={10}
             value={form[key]}
             onChange={event => setForm(current => ({ ...current, [key]: event.target.value }))}
           />
@@ -190,7 +188,7 @@ export default function AdminStaffPage() {
       </label>
       {editingId === null && <>
         {passwordField('password', 'Temporary password')}{passwordField('confirmPassword', 'Confirm password')}
-        <p className="sm:col-span-2 lg:col-span-3 text-xs" style={{ color: 'var(--text-3)' }}>Use at least 10 characters, including uppercase and lowercase letters, a number, and a special character such as ! or #.</p>
+        <p className="sm:col-span-2 lg:col-span-3 text-xs leading-relaxed" style={{ color: 'var(--text-3)' }}>Use at least 8 characters, include @, #, or !, and use no other symbols.</p>
       </>}
       <div className="sm:col-span-2 lg:col-span-3 flex justify-end gap-2">
         <button type="button" className="btn btn-secondary" onClick={() => { setShow(false); setEditingId(null); }}>Cancel</button>

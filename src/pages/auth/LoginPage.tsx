@@ -10,6 +10,7 @@ import { Icon } from '../../components/ui/Icon';
 import { PalettePicker } from '../../components/layout/PalettePicker';
 import { closeUtilityOverlays } from '../../utils/closeUtilityOverlays';
 import { formatApiError } from '../../utils/adminApi';
+import { passwordPolicyError } from '../../utils/passwordPolicy';
 
 const supportedRoles: Role[] = ['customer', 'employee', 'admin', 'driver'];
 const roleClaimNames = [
@@ -85,12 +86,11 @@ export default function LoginPage() {
   };
 
   const validateRegistrationPassword = (value: string) => {
-    if (value.length < 8) return t.passwordMinLengthRegistration;
-    if (!/[A-Z]/.test(value)) return t.passwordNeedsUppercase;
-    if (!/[a-z]/.test(value)) return t.passwordNeedsLowercase;
-    if (!/\d/.test(value)) return t.passwordNeedsNumber;
-    if (!/[^A-Za-z0-9]/.test(value)) return t.passwordNeedsSpecial;
-    return '';
+    return passwordPolicyError(value, {
+      minimum: t.passwordMinLengthRegistration,
+      allowedCharacters: t.passwordInvalidCharacters,
+      specialRequired: t.passwordNeedsSpecial,
+    });
   };
 
   const handleLogin = async (e: React.FormEvent) => {

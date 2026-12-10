@@ -5,6 +5,7 @@ import { adminApi, unwrapList } from '../../utils/adminApi';
 import { useT } from '../../i18n/useT';
 import { useTheme } from '../../context/ThemeContext';
 import { translateBranchName, translateStatus } from '../../i18n/translations';
+import { passwordPolicyError } from '../../utils/passwordPolicy';
 
 type DriverProfile = {
   driverId: number;
@@ -357,14 +358,12 @@ export default function DriverDashboardPage() {
     event.preventDefault();
     setError('');
     setMessage('');
-    if (newPassword.length < 10) {
-      setError(t.passwordMinLengthError);
-      return;
-    }
-    if (!/[A-Z]/.test(newPassword)) { setError(t.passwordNeedsUppercase); return; }
-    if (!/[a-z]/.test(newPassword)) { setError(t.passwordNeedsLowercase); return; }
-    if (!/\d/.test(newPassword)) { setError(t.passwordNeedsNumber); return; }
-    if (!/[^A-Za-z0-9]/.test(newPassword)) { setError(t.passwordNeedsSpecial); return; }
+    const policyError = passwordPolicyError(newPassword, {
+      minimum: t.passwordMinLengthError,
+      allowedCharacters: t.passwordInvalidCharacters,
+      specialRequired: t.passwordNeedsSpecial,
+    });
+    if (policyError) { setError(policyError); return; }
     if (newPassword !== confirmPassword) {
       setError(t.passwordsMustMatch);
       return;
@@ -483,7 +482,7 @@ export default function DriverDashboardPage() {
           <label className="block text-xs" style={{ color: 'var(--text-3)' }}>
             {t.newPassword}
             <span className="relative block">
-              <input className="inp mt-1" style={{ paddingInlineEnd: 44 }} type={visiblePasswords.new ? 'text' : 'password'} required minLength={10} value={newPassword} onChange={e => setNewPassword(e.target.value)} />
+              <input className="inp mt-1" style={{ paddingInlineEnd: 44 }} type={visiblePasswords.new ? 'text' : 'password'} required value={newPassword} onChange={e => setNewPassword(e.target.value)} />
               {passwordVisibilityButton('new')}
             </span>
             <span className="mt-1 block leading-relaxed">{t.passwordRequirements}</span>

@@ -35,6 +35,10 @@ type VisitDetail = {
 const API_URL = ((import.meta.env.VITE_API_URL as string | undefined) || 'https://localhost:7260').replace(/\/$/, '');
 const fuelNames = ['Gasoline', 'Diesel', 'Electric', 'Hybrid'];
 const fuelLabel = (value: string | number) => typeof value === 'number' ? fuelNames[value] ?? String(value) : value;
+const amount = (value: unknown) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
 
 export default function DashboardPage() {
   const navigate = useNavigate();
@@ -176,6 +180,12 @@ export default function DashboardPage() {
       kilometresRemaining: nextSchedule.kilometerInterval - car.currentKm,
     }] : [];
   });
+  const servicePrice = (schedule: KmServiceSchedule) => {
+    // The stored schedule price is a snapshot and may be stale after product prices change.
+    return schedule.products.length > 0
+      ? schedule.products.reduce((total, product) => total + amount(product.price), 0)
+      : amount(schedule.price);
+  };
 
   const openVisit = async (booking: RecentBooking) => {
     setSelectedVisit(booking);
@@ -267,7 +277,7 @@ export default function DashboardPage() {
               <div className="font-semibold text-sm" style={{ color: 'var(--text)' }}>{schedule.products.map(product => product.name).join(', ') || schedule.description}</div>
               <div className="text-xs mt-0.5" style={{ color: 'var(--text-3)' }}>{car.carCompany} {car.model} · {car.licencePlate}</div>
               <div className="text-xs mt-0.5 font-mono" style={{ color: 'var(--text-4)' }}>{t.dueAt} {nextDueKm.toLocaleString()} {t.kilometres}</div>
-              <div className="text-xs mt-1 font-semibold" style={{ color: 'var(--primary)' }}>{t.servicePrice} · EGP {(schedule.price ?? schedule.products.reduce((total, product) => total + product.price, 0)).toLocaleString()}</div>
+              <div className="text-xs mt-1 font-semibold" style={{ color: 'var(--primary)' }}>{t.servicePrice} · EGP {servicePrice(schedule).toLocaleString()}</div>
             </div>
             <span className="text-xs font-semibold text-right flex-shrink-0" style={{ color: 'var(--primary)' }}>
               {t.inDistance} {kilometresRemaining.toLocaleString()} {t.kilometres}

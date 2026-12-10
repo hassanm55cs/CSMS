@@ -8,6 +8,7 @@ import type { EmployeeOutletContext } from '../../components/layout/EmployeeLayo
 import { useT } from '../../i18n/useT';
 import { useTheme } from '../../context/ThemeContext';
 import { translateBranchName } from '../../i18n/translations';
+import { passwordPolicyError } from '../../utils/passwordPolicy';
 
 const keyOf = (status: string) => status.toLowerCase().replace(/[^a-z]/g, '');
 const localToday = () => {
@@ -40,14 +41,12 @@ export default function EmployeeDashboardPage() {
     event.preventDefault();
     setPasswordError('');
     setPasswordMessage('');
-    if (newPassword.length < 10) {
-      setPasswordError(t.passwordMinLengthError);
-      return;
-    }
-    if (!/[A-Z]/.test(newPassword)) { setPasswordError(t.passwordNeedsUppercase); return; }
-    if (!/[a-z]/.test(newPassword)) { setPasswordError(t.passwordNeedsLowercase); return; }
-    if (!/\d/.test(newPassword)) { setPasswordError(t.passwordNeedsNumber); return; }
-    if (!/[^A-Za-z0-9]/.test(newPassword)) { setPasswordError(t.passwordNeedsSpecial); return; }
+    const policyError = passwordPolicyError(newPassword, {
+      minimum: t.passwordMinLengthError,
+      allowedCharacters: t.passwordInvalidCharacters,
+      specialRequired: t.passwordNeedsSpecial,
+    });
+    if (policyError) { setPasswordError(policyError); return; }
     if (newPassword !== confirmPassword) {
       setPasswordError(t.passwordsMustMatch);
       return;
@@ -79,7 +78,6 @@ export default function EmployeeDashboardPage() {
           style={{ paddingInlineEnd: 44 }}
           type={visiblePasswords[field] ? 'text' : 'password'}
           required
-          minLength={field === 'new' ? 10 : undefined}
           value={value}
           onChange={event => setValue(event.target.value)}
         />

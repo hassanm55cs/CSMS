@@ -3,9 +3,11 @@ import { adminApi, unwrapList } from '../../utils/adminApi';
 import { RouteMap } from '../../components/maps/RouteMap';
 
 type Employee = { employeeId: number; fullName: string; email: string; faculty?: string; yearsOfExperience?: number };
-type Branch = { branchId: number; name: string; location: string; latitude?: number | null; longitude?: number | null; openTime: string; closeTime: string; openingDate?: string; employeeCount: number; driverCount: number; manager?: { employeeId: number; fullName: string; email?: string } | null; employees?: Employee[] };
-type BranchForm = { branchName: string; branchLocation: string; latitude: string; longitude: string; openTime: string; closeTime: string; openingDate: string; managerId: string };
-const emptyForm = (): BranchForm => ({ branchName: '', branchLocation: '', latitude: '', longitude: '', openTime: '08:00', closeTime: '18:00', openingDate: new Date().toISOString().slice(0, 10), managerId: '' });
+type Branch = { branchId: number; name: string; location: string; latitude?: number | null; longitude?: number | null; openTime: string; closeTime: string; closedDays?: number[]; openingDate?: string; employeeCount: number; driverCount: number; manager?: { employeeId: number; fullName: string; email?: string } | null; employees?: Employee[] };
+type BranchForm = { branchName: string; branchLocation: string; latitude: string; longitude: string; openTime: string; closeTime: string; closedDays: number[]; openingDate: string; managerId: string };
+const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const defaultClosedDays = [5, 6];
+const emptyForm = (): BranchForm => ({ branchName: '', branchLocation: '', latitude: '', longitude: '', openTime: '08:00', closeTime: '18:00', closedDays: [...defaultClosedDays], openingDate: new Date().toISOString().slice(0, 10), managerId: '' });
 
 export default function AdminBranchesPage() {
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -54,6 +56,7 @@ export default function AdminBranchesPage() {
         longitude: detail.longitude != null ? String(detail.longitude) : branch.longitude != null ? String(branch.longitude) : '',
         openTime: detail.openTime ?? branch.openTime,
         closeTime: detail.closeTime ?? branch.closeTime,
+        closedDays: detail.closedDays ?? branch.closedDays ?? [...defaultClosedDays],
         openingDate: (detail.openingDate ?? branch.openingDate ?? '').slice(0, 10),
         managerId: detail.manager?.employeeId ? String(detail.manager.employeeId) : '',
       });
@@ -72,6 +75,7 @@ export default function AdminBranchesPage() {
         longitude: form.longitude.trim() !== '' ? Number(form.longitude) : null,
         openTime: form.openTime,
         closeTime: form.closeTime,
+        closedDays: form.closedDays,
         openingDate: form.openingDate,
         managerId: form.managerId ? Number(form.managerId) : null,
       };
@@ -112,6 +116,19 @@ export default function AdminBranchesPage() {
         <label className="text-xs" style={{ color: 'var(--text-3)' }}>Longitude<input className="inp mt-1" type="number" step="any" min="-180" max="180" placeholder="31.2357" value={form.longitude} onChange={e => setForm({ ...form, longitude: e.target.value })} /></label>
         <label className="text-xs" style={{ color: 'var(--text-3)' }}>Open time<input className="inp mt-1" type="time" required value={form.openTime} onChange={e => setForm({ ...form, openTime: e.target.value })} /></label>
         <label className="text-xs" style={{ color: 'var(--text-3)' }}>Close time<input className="inp mt-1" type="time" required value={form.closeTime} onChange={e => setForm({ ...form, closeTime: e.target.value })} /></label>
+        <fieldset className="sm:col-span-2 lg:col-span-3">
+          <legend className="text-xs font-medium mb-2" style={{ color: 'var(--text-3)' }}>Weekly days off</legend>
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+            {weekdays.map((day, dayIndex) => {
+              const checked = form.closedDays.includes(dayIndex);
+              return <label key={day} className="min-h-11 flex items-center gap-2 rounded-xl border px-3 py-2 cursor-pointer text-sm transition-colors" style={{ color: checked ? 'var(--primary)' : 'var(--text-2)', borderColor: checked ? 'var(--primary)' : 'var(--border)', background: checked ? 'var(--primary-light)' : 'var(--surface-2)' }}>
+                <input type="checkbox" checked={checked} onChange={() => setForm(current => ({ ...current, closedDays: checked ? current.closedDays.filter(value => value !== dayIndex) : [...current.closedDays, dayIndex].sort((a, b) => a - b) }))} />
+                <span>{day}</span>
+              </label>;
+            })}
+          </div>
+          <p className="text-xs mt-2" style={{ color: 'var(--text-4)' }}>Customers won’t be able to book on these weekdays. New branches default to Friday and Saturday.</p>
+        </fieldset>
         <label className="text-xs" style={{ color: 'var(--text-3)' }}>Branch manager<select className="inp mt-1" value={form.managerId} onChange={e => setForm({ ...form, managerId: e.target.value })}><option value="">No manager</option>{managerOptions.map(employee => <option key={employee.employeeId} value={employee.employeeId}>{employee.fullName} · #{employee.employeeId}</option>)}</select><span className="block mt-1">Only employees in this branch can be selected.</span></label>
         <div className="sm:col-span-2 lg:col-span-3">
           <p className="text-xs mb-1.5" style={{ color: 'var(--text-3)' }}>Click on the map to set the branch latitude &amp; longitude (used for nearest-branch SOS dispatch):</p>
@@ -125,12 +142,13 @@ export default function AdminBranchesPage() {
       </form>}
       <div className="card admin-branches-table" style={{ padding: 0, overflowX: 'auto' }}>
         {loading ? <p className="p-5 text-sm" style={{ color: 'var(--text-3)' }}>Loading branches…</p> : (
-          <table><thead><tr><th>Branch</th><th>Manager</th><th>Employees</th><th>Drivers</th><th>Hours</th><th>Actions</th></tr></thead>
+          <table><thead><tr><th>Branch</th><th>Manager</th><th>Employees</th><th>Drivers</th><th>Hours</th><th>Days off</th><th>Actions</th></tr></thead>
             <tbody>{branches.map(branch => <tr key={branch.branchId}>
               <td><button className="text-left" onClick={() => void viewBranchEmployees(branch)}><div className="font-semibold underline-offset-2 hover:underline" style={{ color: 'var(--primary)' }}>{branch.name}</div><div className="text-xs font-mono" style={{ color: 'var(--text-4)' }}>{branch.location}{branch.latitude != null && branch.longitude != null ? ` · (${branch.latitude.toFixed(4)}, ${branch.longitude.toFixed(4)})` : ''}</div></button></td>
               <td style={{ color: 'var(--text-2)' }}>{branch.manager?.fullName ?? '—'}</td>
               <td className="font-mono">{branch.employeeCount}</td><td className="font-mono">{branch.driverCount}</td>
               <td className="text-xs" style={{ color: 'var(--text-3)' }}>{branch.openTime}–{branch.closeTime}</td>
+              <td className="text-xs" style={{ color: 'var(--text-3)' }}>{(branch.closedDays ?? defaultClosedDays).length ? (branch.closedDays ?? defaultClosedDays).map(day => weekdays[day]).join(', ') : 'None'}</td>
               <td><div className="flex gap-1"><button className="btn btn-secondary btn-sm" onClick={() => void editBranch(branch)}>Edit</button><button className="btn btn-ghost btn-sm text-red-500" onClick={() => void remove(branch)}>Delete</button></div></td>
             </tr>)}</tbody>
           </table>
